@@ -1,106 +1,134 @@
 # Flowminate Studio
 
-طراح و موتور اجرای گردش‌کار برای React، Next.js، NestJS و PostgreSQL. برنامهٔ نمونه سه فرایند CRM برای ارزیابی سرنخ، تأیید پیش‌فاکتور و استقبال از مشتری دارد. تعریف‌ها در قالب JSON قابل انتقال‌اند. قرارداد فعلی نسخهٔ ۱ است.
+![A lead qualification workflow in Flowminate Studio’s dark theme, branching into sales review or Telegram follow-up](docs/images/studio-dark.png)
 
-## اجرا
+[فارسی](docs/README.fa.md) · [Design plan in Persian](docs/Flowminate-plan.fa.html) · [CI](https://github.com/panahi-projects/flowminate/actions/workflows/ci.yml)
 
-در ریشهٔ مخزن یا پوشهٔ استخراج‌شده از فایل ZIP، با کاربر عادی اجرا کنید. نصب اولیه به اینترنت نیاز دارد.
+Flowminate is an embeddable workflow designer and execution engine. Build forms and approval paths on a React Flow canvas, edit the same definition as JSON, and run published versions through NestJS and PostgreSQL.
+
+## Try the CRM demo
+
+Use Node.js 24 or 26 and npm on Linux. Run as a regular user so the embedded PostgreSQL server can start.
 
 ```sh
 npm ci --ignore-scripts
 npm run dev
 ```
 
-[برنامهٔ محلی](http://127.0.0.1:3000) و [قرارداد OpenAPI](http://127.0.0.1:3000/openapi.json) در همان نشست در دسترس‌اند. ابتدا برنامه را باز کنید. برای ساخت نهایی از `npm run build` و سپس `npm start` استفاده کنید. در مخزن، اجرای dev از ریشه ابتدا بسته‌های TypeScript را می‌سازد. پس از ویرایش سورس بسته‌ها این فرمان را از ریشه تکرار کنید.
+Open [the local studio](http://127.0.0.1:3000) and select **English** in the navigation rail. The demo opens in Persian. Switching language changes the interface and direction while preserving your workflow's text.
 
-هر نمونه فقط یک بار می‌تواند پوشهٔ پایگاه دادهٔ خود را باز کند. با Ctrl+C نمونهٔ قبلی را ببندید. برای اجرای هم‌زمان دو نمونه، هم درگاه و هم پوشهٔ داده را جدا انتخاب کنید.
+1. In **Flows**, open lead qualification. Double-click a node to change its settings. For a form, select a field and drag a side handle to change its width.
+2. In **Simulate**, set the lead score to 54, then to 85. Review the branch, the manager's decision and the data at each step. Simulation runs in the browser.
+3. Use **Ctrl+S** or **Cmd+S** to save a private draft. **Save → Save and publish** validates the graph and creates a version. Requests already in progress continue on their original versions.
+4. Use **Run** to submit a test record. Check **Inbox** for pending tasks and delivery results, or **Projects** for created projects. Outbound integrations in this demo are simulated.
 
-```sh
-PORT=3020 FLOWMINATE_DATA_DIR="$HOME/.flowminate-second" npm run dev
+The demo gives local visitors a shared demo identity with full workflow permissions. Use synthetic data and keep it on loopback. Its private data directory defaults to `apps/demo/.flowminate`. Stop a running instance with Ctrl+C before restarting. Set `PORT` and `FLOWMINATE_DATA_DIR` for a separate instance.
+
+## Edit a workflow
+
+| Task | Control |
+| --- | --- |
+| Add a step | Drag from **Nodes** or choose **Custom form node** or **Custom API node**. |
+| Change connections | Drag a line endpoint or double-click the line to set its ports, sides, style and animation. The connection selector lets you pick overlapping lines. |
+| Select several elements | Drag on the canvas in Select mode, or Ctrl/Cmd-click individual nodes and lines. Move selected nodes together, toggle selected animations or delete the selection. |
+| Undo and redo | Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z |
+| Edit or transfer data | **Code** synchronizes valid JSON with the canvas. Import and export use version 1 of the Flowminate format. |
+| Reuse a workflow | Duplicate its published version in **Flows**. Archive it to stop new submissions and retain its history. |
+
+Drafts support incomplete graphs. Coordinates, endpoint sides, form grid spans and line styles travel with the definition. The canvas adapts its presentation to narrow screens and text direction. Publication requires one start, connected outputs, no cycles and a reachable success endpoint. The current limits are 80 nodes, 160 connections, 24 fields per form and a 1 MiB JSON import. Forms support text, textarea, number, email, telephone, URL, select, radio and checkbox fields. The portable schema stores supported field properties and grid dimensions. Nested groups, custom CSS and executable validators are outside that schema.
+
+## Embed in an application
+
+| Workspace | Responsibility |
+| --- | --- |
+| [@flowminate/core](packages/core) | Portable definitions, validation, conditions and routing |
+| [@flowminate/react](packages/react) | Workspace, controlled Designer, forms and simulation |
+| [@flowminate/postgres](packages/postgres) | Versioned definitions, private drafts, tasks, projects and delivery queue |
+| [@flowminate/nestjs](packages/nestjs) | Authorized endpoints and OpenAPI contracts |
+
+Build from the workspace with `npm run build:packages`. To use local packages in another project, download the tarballs from a successful CI run or use `npm pack --workspace=@flowminate/react` and repeat for each dependency. Install the core tarball with each consumer. Install the peer dependencies listed in each package manifest.
+
+### React and Next.js
+
+Import the styles in the order used in [the demo layout](apps/demo/app/layout.tsx). Render the workspace in a client component.
+
+```tsx
+'use client'
+
+import { Workspace } from '@flowminate/react'
+
+export function DesignerPage() {
+  return (
+    <Workspace
+      baseUrl="/flows"
+      initialProcessId="leads"
+      i18n={{ enabled: true, locale: 'en' }}
+      theme={{ mode: 'dark', side: 'left', storageKey: 'crm:appearance' }}
+    />
+  )
+}
 ```
 
-داده و اطلاعات ورود PostgreSQL در `.flowminate` کنار `server.mjs` ذخیره می‌شوند. پیش از ارتقای دادهٔ موجود نسخهٔ پشتیبان تهیه کنید. دمو هنگام شروع جداول لازم را نصب می‌کند و نسخه‌های قدیمی را به فرایند `main` نسبت می‌دهد.
+Set `i18n={{ enabled: false, locale: 'en' }}` for a fixed English interface or `i18n={false}` for fixed Persian. Theme modes are `dark`, `light` and `system`. Override `accent`, `canvas`, `panel`, `node` and `line` in the light or dark palette. Set `--flowminate-height` when embedding in a smaller container.
 
-**محدودهٔ اعتماد** — دمو فقط برای دستگاه محلی و دادهٔ آزمایشی است. هر بازدیدکنندهٔ محلی یک نشست با دسترسی کامل به سازمان آزمایشی می‌گیرد. یک نفر می‌تواند هم ثبت‌کننده و هم تأییدکننده باشد. برنامه را از طریق شبکه یا تونل در دسترس دیگران نگذارید.
+The optional `draftKey` enables browser recovery and restores the last workflow. Scope it to the signed-in user and tenant. The database stores explicit draft saves. Use `request` to supply a session-aware fetch implementation. For a controlled editor, pass `flow`, `version`, `dirty`, `busy`, `change`, `saveDraft` and `publish` to `Designer`.
 
-## کار با طراح
+See [the demo client](apps/demo/app/page.tsx) for a custom CRM tag, a context menu action and API metadata. Host code can supply `renderNode` to render a full card or `render` for its detail area.
 
-- از «فرایندهای CRM» فرایند بسازید، آخرین نسخهٔ منتشرشده را تکثیر کنید، ویرایش کنید یا به بایگانی بفرستید. ساخت اولیه یک گردش‌کار قابل اجرا را منتشر می‌کند. بایگانی شروع اجرای تازه و انتشار را متوقف می‌کند و سوابق را نگه می‌دارد.
-- از «کتابخانه گره‌ها» گره بکشید یا روی آن بزنید. برای اتصال، خروجی رنگی را به ورودی مقصد بکشید. برای تغییر مقصد یا مبدأ، انتهای اتصال را بگیرید یا روی خط دوبار کلیک کنید. با منوی راست‌کلیک، دکمهٔ سه‌نقطه یا انتخاب و Enter ویرایش کنید. Delete، Ctrl/Cmd+Z و Ctrl/Cmd+Shift+Z برای حذف، بازگشت و انجام دوباره در دسترس‌اند.
-- دوبار کلیک روی فرم شروع، وظیفه یا تأیید، فرم‌ساز و پیش‌نمایش را باز می‌کند. برای تغییر عرض در چیدمان شبکه‌ای، فیلد را انتخاب و دستگیرهٔ کناری را بکشید. «ذخیره تغییرات» تعریف فرم را در پیش‌نویس ثبت می‌کند. برای گرفتن داده روی اتصال، در پنجرهٔ ویرایش آن «افزودن گره و فرم روی مسیر» را بزنید. این کار یک وظیفهٔ منتظر پاسخ در مسیر می‌سازد.
-- حالت «کد» دوطرفه است. JSON با ساختار معتبر فوراً روی بوم می‌نشیند. متن نامعتبر با خطا و آخرین نمودار سالم می‌ماند. فایل JSON تا ۱ مگابایت از همین پنل یا منوی فرایند قابل ورود است. «انتشار» پس از اعتبارسنجی کامل، نسخهٔ تازه‌ای برای اجراهای بعدی ثبت می‌کند.
-- در «شبیه‌سازی»، بخش «ورودی و تصمیم‌ها» را باز کنید و امتیاز را از ۸۵ به ۵۴ تغییر دهید. مسیر به تلگرام می‌رود. برای دیدن مسیر دیگر، امتیاز ۷۰ یا بیشتر و تصمیم مدیر را تنظیم کنید. می‌توانید پخش را متوقف کنید، سرعت را تغییر دهید و جزئیات هر گام را ببینید. شبیه‌ساز در مرورگر اجرا می‌شود و تصمیم‌های انسانی را با ورودی نمونه مدل می‌کند.
-- «اجرا» آخرین نسخهٔ منتشرشده را در پایگاه آزمایشی اجرا می‌کند. نتیجه را در «کارتابل و سوابق» یا «پروژه‌ها» ببینید. درخواست‌های قبلی با همان نسخه‌ای که با آن شروع شدند ادامه می‌یابند. در دمو تلگرام، بله و برچسب CRM شبیه‌سازی‌اند. اعلان داخلی در جزئیات اجرای همان نمونه نمایش داده می‌شود.
-- در «تنظیمات ظاهر» تم، رنگ‌ها و سمت پنل را تغییر دهید. تنظیمات ظاهری و زبان در مرورگر ذخیره می‌شوند. برچسب‌هایی که کاربر برای داده و نمودار وارد می‌کند با تغییر زبان بازنویسی نمی‌شوند.
+### NestJS and PostgreSQL
 
-## جاسازی در میزبان
+Use a dedicated migration role. For a new database apply the exported `migration` once. It includes all current tables. For older installations apply only the missing migrations, in order, from `studioMigration`, `draftMigration` and `apiMigration`. Back up the database first. Use a separate runtime role subject to row-level security. [The database bootstrap](apps/demo/database.mjs) shows the checks and grants.
 
-بسته‌ها محلی‌اند و روی npm منتشر نشده‌اند. در ZIP چهار فایل tgz همراه مثال مستقل وجود دارد. در مخزن برای تهیهٔ همان بسته‌ها اجرا کنید.
+Register `FlowModule.register({ store, authenticate, defaultLocale: 'en' })`. Resolve `{ tenant, user, permissions }` from the authenticated session, returning `null` for anonymous requests. The demo serves [OpenAPI JSON](http://127.0.0.1:3000/openapi.json) after a visit to the studio.
+
+| Operation | Permission |
+| --- | --- |
+| GET /flows/catalog, GET /flows/active?processId=leads | read |
+| GET /flows/active?processId=leads&includeDraft=true | read, plus publish to receive the caller's draft |
+| POST /flows/draft, /flows/publish, /flows/archive | publish |
+| POST /flows/runs | submit |
+| POST /flows/runs/{id}/review | review |
+| GET /flows/runs | read, latest 100 runs in the tenant |
+
+Send the current published version as `expected`, or zero for a new workflow. A draft save sends its current `revision`, initially null. Pass that value as `draftRevision` when publishing to detect stale edits. Use a fresh UUID as `requestId` for each submission, reusing it on retry.
+
+### Connect APIs and actions
+
+Configure an operation on a node and use `{{customer}}` for an intake value. To use an earlier response, reference the node ID and output, for example `{{contact.customerId}}`. The host registers operations and approves response fields. For an HTTP operation the host controls the HTTPS base URL, accepted relative paths, method (POST) and credentials.
+
+```ts
+import { PostgresStore, httpOperation } from '@flowminate/postgres'
+
+const store = new PostgresStore(pool, actions, {
+  lookupCustomer: {
+    inputs: ['name'],
+    outputs: ['customerId'],
+    execute: ({ actor, inputs }) => crm.lookup(actor.tenant, inputs.name),
+  },
+  crm: httpOperation({
+    baseUrl: 'https://crm.example.com/v1/',
+    paths: ['contacts/update', 'leads/create'],
+    inputs: ['customerId'],
+    outputs: ['receipt'],
+    headers: async tenant => ({ Authorization: 'Bearer ' + await vault.token(tenant) }),
+  }),
+})
+```
+
+Provide matching `apis` metadata to React. The [demo operations](apps/demo/crm.mjs) use local mock data. Register custom actions with an exact list of public configuration keys and an `execute` handler. For Telegram and Bale, `botAction(provider, credentials)` accepts a tenant-specific resolver returning `{ token, chatId }`. Keep secrets in the host.
+
+Run `store.dispatch(workerPrincipal)` periodically for each tenant with the `dispatch` permission. Jobs execute in run order. Responses feed downstream API inputs and action templates. Workflow conditions currently evaluate intake fields. Delivery status is independent of workflow status. A failed or interrupted delivery needs review before a retry. Use the delivery ID for idempotency.
+
+## Verify and release
 
 ```sh
 npm run typecheck
 npm test
-npm pack -w @flowminate/core -w @flowminate/postgres -w @flowminate/nestjs -w @flowminate/react
+npm run build
+npx playwright install chromium
+npm run test:browser
 ```
 
-در نمونهٔ Next.js، importهای CSS و فونت در `apps/demo/app/layout.tsx` و تنظیمات کاربر در `apps/demo/app/page.tsx` هستند. در ZIP این مسیرها از `app/` شروع می‌شوند. کامپوننت را در یک Client Component قرار دهید.
+Tests create temporary databases and use simulated integrations. CI checks Node.js 24 and 26, exercises Chromium on 24 and uploads four installable package archives.
 
-```tsx
-import { Workspace } from '@flowminate/react'
-
-<Workspace
-  baseUrl="/flows"
-  initialProcessId="leads"
-  i18n={{ enabled: true, locale: 'fa', messages: { fa: { Publish: 'انتشار نسخه' } } }}
-  theme={{ mode: 'dark', side: 'left', storageKey: 'my-app:appearance', dark: { accent: '#59e2bd' } }}
-  draftKey={`my-app:${tenantId}:${userId}:draft`}
-/>
-```
-
-برای زبان ثابت و حذف دکمهٔ زبان از `i18n={{ enabled: false, locale: 'en' }}` یا برای فارسی ثابت از `i18n={false}` استفاده کنید. زبان‌های داخلی فعلی فارسی و انگلیسی‌اند. گزینهٔ `theme.mode` می‌تواند `system`، `light` یا `dark` باشد. پنج رنگ `accent`، `node`، `panel`، `line` و `canvas` برای هر تم قابل تنظیم‌اند. ارتفاع با متغیر CSS به نام `--flowminate-height` تغییر می‌کند. برای غیرفعال کردن ذخیرهٔ محلی تعریف گردش‌کار، `draftKey` را حذف کنید.
-
-برای بوم کنترل‌شده از `Designer` با ورودی‌های `flow, version, dirty, change, publish, busy` استفاده کنید. `Entry` و `Preview` از `@flowminate/react/forms` هم صادر می‌شوند. میزبان می‌تواند از طریق `request` تابع سازگار با fetch و هویت نشست خودش را تزریق کند.
-
-### افزونه و اجرای سرور
-
-در React، آرایهٔ `actions` از نوع `ActionDefinition[]` فیلدها، رنگ، آیکون و نمایش اختصاصی را مشخص می‌کند. `renderNode` محتوای کامل کارت و `render` ناحیهٔ جزئیات آن را عوض می‌کند. در `menuActions` یک `MenuAction` با `visible` و `run` ثبت کنید. میزبان یک کپی از هدف و نمودار می‌گیرد و می‌تواند تعریف جدید را برگرداند. مثال زنده در صفحهٔ دمو، گزینهٔ تغییر انیمیشن اتصال و گرهٔ برچسب مشتری است. توابع و کلیدهای محرمانه در JSON جایی ندارند.
-
-در سرور، همان شناسه و فهرست دقیق کلیدهای عمومی را در آرگومان دوم `PostgresStore` ثبت کنید. قالب پیام از متغیرهای فرم شروع مانند `{{customer}}` استفاده می‌کند. نمونهٔ زیر فقط برای میزبان واقعی است. توابع خواندن کلید و ثبت اعلان را میزبان پیاده می‌کند.
-
-```ts
-import { PostgresStore, botAction } from '@flowminate/postgres'
-
-const store = new PostgresStore(pool, {
-  telegram: botAction('telegram', tenant => vault.telegram(tenant)),
-  bale: botAction('bale', tenant => vault.bale(tenant)),
-  notification: {
-    keys: ['message'],
-    async execute({ actor, config, deliveryId }) {
-      await inbox.addOnce(actor.tenant, deliveryId, config.message)
-      return 'delivered'
-    }
-  }
-})
-```
-
-هر تابع خزانه باید `{token, chatId}` را فقط برای همان سازمان برگرداند. ارتباط واقعی از متد ارسال پیام [تلگرام](https://core.telegram.org/bots/api#sendmessage) و [بله](https://docs.bale.ai/) استفاده می‌کند. سرور نمونه از پیاده‌سازی‌های محلی `crm.mjs` استفاده می‌کند. میزبان باید برای هر سازمان با مجوز سرویس `dispatch` به‌طور دوره‌ای `await store.dispatch(workerPrincipal)` را اجرا کند. وضعیت صف جدا از نتیجهٔ گردش‌کار است. خطاهای ارسال خودکار تکرار نمی‌شوند. توقف پردازشگر در میانهٔ ارسال ممکن است ردیف را در `processing` نگه دارد. برای بازیابی، وضعیت تحویل را در مقصد بررسی کنید و در افزونه‌های خودتان از `deliveryId` برای جلوگیری از اجرای تکراری استفاده کنید.
-
-### پایگاه داده و قرارداد API
-
-در نصب تازه، `migration` و سپس `studioMigration` از `@flowminate/postgres` را یک بار با حساب مهاجرت اجرا کنید. در نصب نسخهٔ قبلی فقط دومی لازم است. نقش زمان اجرا نباید مالک، ابرکاربر یا دارای مجوز عبور از سیاست‌های سطح سطر باشد. نمونهٔ حداقل مجوزها در `database.mjs` است. در NestJS با `FlowModule.register({ store, authenticate, defaultLocale })` راه‌اندازی کنید. هویت کاربر، سازمان و مجوزها را از نشست معتبر سرور بگیرید. تابع احراز هویت `{ tenant, user, permissions }` یا `null` برمی‌گرداند. مجوزهای نمونه در سطح سازمان‌اند. برای سیاست‌های سطری و فیلدی اختصاصی مشتری، کنترل‌های میزبان را اضافه کنید.
-
-| مسیر | مجوز |
-| --- | --- |
-| `GET /flows/catalog` و `GET /flows/active?processId=leads` | `read` |
-| `POST /flows/publish` و `POST /flows/archive` | `publish` |
-| `POST /flows/runs` | `submit` |
-| `GET /flows/runs` | `read` |
-| `POST /flows/runs/{id}/review` | `review` |
-
-برای انتشار، `expected` را برابر نسخهٔ دریافتی از سرور و برای ساخت اولیه صفر بگذارید. برای هر اجرای مستقل یک UUID به نام `requestId` تولید کنید. نام فرایند با شناسهٔ آن تفاوت دارد. `processId` پیش‌فرض `main` است. نسخه‌ها در کل سازمان شماره‌گذاری می‌شوند.
-
-## دامنهٔ پشتیبانی
-
-هر فرایند یک شروع، حداکثر ۸۰ گره و ۱۶۰ اتصال دارد. هر خروجی یک مقصد دارد. حلقه، اجرای موازی و گرهٔ جدا پشتیبانی نمی‌شوند. مسیر رد می‌تواند وظیفه یا عملیات تکمیلی داشته باشد و باید به «رد» ختم شود. شرط‌ها به فیلدهای شروع متصل می‌شوند. کارتابل و پروژه‌ها روی ۱۰۰ اجرای آخر سازمان کار می‌کنند.
-
-هر فرم تا ۲۴ فیلد از نوع `text, number, textarea, email, tel, url, select, radio, checkbox` دارد. شناسه، برچسب، الزامی بودن، گزینه‌ها، راهنما، تعداد سطر و ابعاد شبکه در قرارداد تعریف شده‌اند. CSS دلخواه، قوانین سفارشی، گروه‌های تو‌در‌تو و همهٔ ویژگی‌های پیشرفتهٔ فرم‌ساز در JSON گردش‌کار ذخیره نمی‌شوند. در فرم تأیید، فیلد چندخطی `note` برای دلیل رد لازم است. فرم پیش‌فاکتور از `customer` و `amount` استفاده می‌کند. مقادیر عددی قابل حمل با رقم لاتین و نقطهٔ اعشار ثبت می‌شوند.
+For a release, update the selected package version and any dependency ranges, then refresh the lockfile. In **Actions → Publish npm package**, select one workspace. The default run tests and packs it, then runs npm's dry run. For live releases, configure each scoped package's npm trusted publisher for this repository, workflow `publish.yml` and environment `npm`. Grant the team publish access to the npm scope. Publish core first, then the dependent packages. Enable **Publish to npm** only for the intended release on `main`.
