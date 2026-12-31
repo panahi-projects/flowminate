@@ -67,6 +67,8 @@ function Application({
   }, [context])
   const current = useRef(0)
   const dirty = !!doc && JSON.stringify(doc.flow) !== JSON.stringify(doc.version.flow)
+  const draftSaved =
+    !!doc?.version.draft && JSON.stringify(doc.flow) === JSON.stringify(doc.version.draft.flow)
   const archived = catalog.find((s) => s.processId === doc?.id)?.archived
   const pending = catalog.reduce((total, s) => total + s.pending, 0)
   const call = useCallback(
@@ -95,7 +97,8 @@ function Application({
     }
   }
   const key = (id: string) => (id === 'main' ? draftKey : draftKey + ':' + id)
-  const latest = (id: string) => call<Version>('/active?processId=' + encodeURIComponent(id))
+  const latest = (id: string) =>
+    call<Version>('/active?includeDraft=true&processId=' + encodeURIComponent(id))
   async function refresh() {
     const [workflows, runs] = await Promise.all([call<Summary[]>('/catalog'), call<WorkItem[]>('/runs')])
     list(workflows)
@@ -103,10 +106,23 @@ function Application({
   }
   function choose(id: string, version: Version) {
     let flow = version.flow
+    if (version.draft) {
+      if (
+        version.draft.baseVersion === version.version ||
+        confirm(
+          t(
+            'نسخه جدیدتری منتشر شده است. پیش‌نویس قبلی باز شود؟',
+            'A newer version was published. Open your older draft?',
+          ),
+        )
+      )
+        flow = version.draft.flow
+    }
     if (draftKey)
       try {
         const saved = JSON.parse(localStorage.getItem(key(id)!) ?? 'null')
-        if (saved?.version === version.version) flow = parseDraft(JSON.stringify(saved.flow), 'draft')
+        if (saved?.version === version.version && saved.revision === version.draft?.revision)
+          flow = parseDraft(JSON.stringify(saved.flow), 'draft')
         else if (saved)
           say(
             t(
@@ -117,6 +133,10 @@ function Application({
       } catch {
         say(t('پیش‌نویس محلی بازیابی نشد.', 'Local draft could not be restored.'))
       }
+    if (draftKey)
+      try {
+        localStorage.setItem(draftKey + ':last', id)
+      } catch {}
     view({ id, version, flow })
     open(undefined)
   }
@@ -126,7 +146,13 @@ function Application({
       const workflows = await call<Summary[]>('/catalog')
       if (id !== current.current) return
       list(workflows)
+      let last = initialProcessId
+      if (draftKey)
+        try {
+          last = localStorage.getItem(draftKey + ':last') ?? last
+        } catch {}
       const match =
+        workflows.find((s) => s.processId === last && !s.archived) ??
         workflows.find((s) => s.processId === initialProcessId && !s.archived) ??
         workflows.find((s) => !s.archived) ??
         workflows[0]
@@ -144,13 +170,20 @@ function Application({
   useEffect(() => {
     if (!draftKey || !doc) return
     try {
-      if (dirty)
-        localStorage.setItem(key(doc.id)!, JSON.stringify({ version: doc.version.version, flow: doc.flow }))
+      if (dirty && !draftSaved)
+        localStorage.setItem(
+          key(doc.id)!,
+          JSON.stringify({
+            version: doc.version.version,
+            revision: doc.version.draft?.revision,
+            flow: doc.flow,
+          }),
+        )
       else localStorage.removeItem(key(doc.id)!)
     } catch {
       say(t('ذخیره محلی ممکن نیست.', 'Local storage is unavailable.'))
     }
-  }, [doc, dirty, draftKey])
+  }, [doc, dirty, draftKey, draftSaved])
   useEffect(() => {
     if (notice) {
       const timer = setTimeout(() => say(''), 3800)
@@ -192,12 +225,38 @@ function Application({
     say(status[result.status])
     show(result.status === 'created' ? 'projects' : 'inbox')
   }
+  async function saveDraft() {
+    if (!doc || busy) return
+    const { flow, id, version } = doc
+    lock(true)
+    try {
+      const { revision } = await call<{ revision: string }>('/draft', {
+        processId: id,
+        flow,
+        expected: version.version,
+        revision: version.draft?.revision ?? null,
+      })
+      view((old) =>
+        old?.id === id
+          ? { ...old, version: { ...version, draft: { flow, revision, baseVersion: version.version } } }
+          : old,
+      )
+      say(t('پیش‌نویس خصوصی ذخیره شد', 'Private draft saved'))
+    } finally {
+      lock(false)
+    }
+  }
   async function publish() {
     if (!doc) return
     const { flow, id, version } = doc
     lock(true)
     try {
-      const saved = await call<Version>('/publish', { expected: version.version, flow, processId: id })
+      const saved = await call<Version>('/publish', {
+        expected: version.version,
+        flow,
+        processId: id,
+        draftRevision: version.draft?.revision ?? null,
+      })
       view((old) =>
         old?.id === id ? { ...old, version: saved, flow: old.flow === flow ? saved.flow : old.flow } : old,
       )
@@ -208,7 +267,8 @@ function Application({
     }
   }
   function create(copy?: Summary) {
-    if (!draftKey && dirty && !confirm(t('پیش‌نویس کنار گذاشته شود؟', 'Discard draft?'))) return
+    if (!draftKey && dirty && !draftSaved && !confirm(t('پیش‌نویس کنار گذاشته شود؟', 'Discard draft?')))
+      return
     rename(copy ? (copy.name + ' ' + t('کپی', 'Copy')).slice(0, 80) : '')
     open({ kind: 'new', copy })
   }
@@ -304,7 +364,7 @@ function Application({
       {doc ? (
         <Workbench
           key={doc.id}
-          {...{ appearance, dirty, busy, tools, publish, archived }}
+          {...{ appearance, dirty, busy, tools, publish, archived, saveDraft, draftSaved }}
           flow={doc.flow}
           version={doc.version.version}
           change={(flow) => view((old) => (old ? { ...old, flow } : old))}
@@ -471,7 +531,12 @@ function Application({
                     const id = s.processId
                     const edit = () => {
                       if (id === doc?.id) return close()
-                      if (!draftKey && dirty && !confirm(t('پیش‌نویس کنار گذاشته شود؟', 'Discard draft?')))
+                      if (
+                        !draftKey &&
+                        dirty &&
+                        !draftSaved &&
+                        !confirm(t('پیش‌نویس کنار گذاشته شود؟', 'Discard draft?'))
+                      )
                         return
                       void perform(async () => choose(id, await latest(id)))
                     }

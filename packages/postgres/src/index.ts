@@ -1,3 +1,6 @@
+import { draftInput, type DraftInput } from '@flowminate/core'
+import { draftMigration } from './drafts.js'
+export { draftMigration }
 import { randomUUID } from 'node:crypto'
 import { isStart, interpolate, type Answers, type Summary, type WorkItem } from '@flowminate/core'
 import { accepts, type ServerActions } from './actions.js'
@@ -46,7 +49,8 @@ CREATE POLICY by_tenant ON flowminate.${table}
   WITH CHECK (tenant=current_setting('flowminate.tenant',true));`,
   )
   .join('\n')}
-${studioMigration}`
+${studioMigration}
+${draftMigration}`
 
 const readRun = `SELECT r.id,r.version,r.step_id AS "stepId",r.status,r.quote,
   r.updated_at AS "updatedAt", p.id AS "projectId",v.flow
@@ -71,7 +75,10 @@ export class PostgresStore implements Store {
     const db = await this.pool.connect()
     try {
       await db.query('BEGIN')
-      await db.query("SELECT set_config('flowminate.tenant',$1,true)", [actor.tenant])
+      await db.query("SELECT set_config('flowminate.tenant',$1,true),set_config('flowminate.user',$2,true)", [
+        actor.tenant,
+        actor.user,
+      ])
       const value = await work(db)
       await db.query('COMMIT')
       return value
@@ -91,8 +98,39 @@ export class PostgresStore implements Store {
     return rows.rows[0] ?? null
   }
 
-  active(actor: Principal, processId = 'main') {
-    return this.within(actor, (db) => this.latest(db, actor.tenant, processId))
+  active(actor: Principal, processId = 'main', includeDraft = false) {
+    return this.within(actor, async (db) => {
+      const latest = await this.latest(db, actor.tenant, processId)
+      if (latest && includeDraft && actor.permissions.includes('publish')) {
+        latest.draft = (
+          await db.query(
+            'SELECT revision,base_version AS "baseVersion",flow FROM flowminate.drafts WHERE tenant=$1 AND owner_id=$2 AND process_id=$3',
+            [actor.tenant, actor.user, processId],
+          )
+        ).rows[0]
+      }
+      return latest
+    })
+  }
+  async saveDraft(actor: Principal, input: DraftInput) {
+    if (!actor.permissions.includes('publish')) throw new FlowError('forbidden')
+    const { expected, processId, flow, revision } = draftInput.parse(input)
+    return this.within(actor, async (db) => {
+      if (
+        (await this.lock(db, actor.tenant, processId)) ||
+        (await this.latest(db, actor.tenant, processId))?.version !== expected
+      )
+        throw new FlowError('conflict')
+      const next = randomUUID()
+      const result = await db.query(
+        revision
+          ? 'UPDATE flowminate.drafts SET flow=$4,revision=$5,base_version=$6 WHERE tenant=$1 AND owner_id=$2 AND process_id=$3 AND revision=$7'
+          : 'INSERT INTO flowminate.drafts (tenant,owner_id,process_id,flow,revision,base_version) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING',
+        [actor.tenant, actor.user, processId, flow, next, expected, ...(revision ? [revision] : [])],
+      )
+      if (!result.rowCount) throw new FlowError('conflict')
+      return { revision: next }
+    })
   }
 
   catalog(actor: Principal) {
@@ -143,7 +181,13 @@ export class PostgresStore implements Store {
     })
   }
 
-  publish(actor: Principal, expected: number, input: Flow, processId = 'main') {
+  publish(
+    actor: Principal,
+    expected: number,
+    input: Flow,
+    processId = 'main',
+    draftRevision?: string | null,
+  ) {
     return this.within(actor, async (db) => {
       const flow = checkFlow(input)
       for (const node of flow.nodes)
@@ -156,6 +200,21 @@ export class PostgresStore implements Store {
       if (await this.lock(db, actor.tenant, processId)) throw new FlowError('conflict')
       if (((await this.latest(db, actor.tenant, processId))?.version ?? 0) !== expected)
         throw new FlowError('conflict')
+      if (draftRevision !== undefined) {
+        const params = [actor.tenant, actor.user, processId]
+        const current = (
+          await db.query(
+            'SELECT revision FROM flowminate.drafts WHERE tenant=$1 AND owner_id=$2 AND process_id=$3',
+            params,
+          )
+        ).rows[0]
+        if ((current?.revision ?? null) !== draftRevision) throw new FlowError('conflict')
+        if (current)
+          await db.query(
+            'DELETE FROM flowminate.drafts WHERE tenant=$1 AND owner_id=$2 AND process_id=$3',
+            params,
+          )
+      }
       const version: number = (
         await db.query(
           'SELECT coalesce(max(version),0)+1 AS value FROM flowminate.versions WHERE tenant=$1',

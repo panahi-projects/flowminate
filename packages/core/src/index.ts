@@ -108,7 +108,16 @@ export const definition = draft.extend({ nodes: draft.shape.nodes.min(2), edges:
 export type Flow = z.infer<typeof definition>
 const answers = z.record(z.string().max(64), z.union([z.string().max(1500), z.number()]))
 const revision = z.int().min(1).max(2147483646)
+export const draftInput = z.strictObject({
+  processId: id,
+  expected: revision,
+  revision: z.uuid().nullable(),
+  flow: draft,
+})
+export type DraftInput = z.infer<typeof draftInput>
+const savedDraft = z.object({ revision: z.uuid(), baseVersion: revision, flow: draft })
 export const publishInput = z.strictObject({
+  draftRevision: z.uuid().nullable().optional(),
   expected: z.int().min(0).max(2147483646),
   flow: definition,
   processId: id.optional(),
@@ -131,7 +140,7 @@ const saved = z.object({
   projectId: z.uuid().nullable(),
   updatedAt: z.iso.datetime(),
 })
-export const versionSchema = z.object({ version: revision, flow: definition })
+export const versionSchema = z.object({ version: revision, flow: definition, draft: savedDraft.optional() })
 const summary = z.object({
   processId: id,
   name: z.string(),
@@ -147,6 +156,8 @@ const delivery = z.object({
   message: z.string(),
 })
 export const schemas = {
+  draftInput,
+  draftSaved: z.object({ revision: z.uuid() }),
   catalog: z.array(summary),
   archive: archiveInput,
   archived: z.object({ archived: z.boolean() }),
@@ -181,7 +192,7 @@ export type Submission = {
   projectId: string | null
   updatedAt: string
 }
-export type Version = { version: number; flow: Flow }
+export type Version = z.infer<typeof versionSchema>
 export type WorkItem = z.infer<typeof schemas.workItems>[number]
 export type Summary = z.infer<typeof summary>
 export type Permission = 'read' | 'publish' | 'submit' | 'review' | 'dispatch'
@@ -198,8 +209,15 @@ export interface Store {
     archived: boolean,
     expected: number,
   ): Promise<{ archived: boolean }>
-  active(actor: Principal, processId?: string): Promise<Version | null>
-  publish(actor: Principal, expected: number, flow: Flow, processId?: string): Promise<Version>
+  saveDraft?(actor: Principal, input: DraftInput): Promise<{ revision: string }>
+  active(actor: Principal, processId?: string, includeDraft?: boolean): Promise<Version | null>
+  publish(
+    actor: Principal,
+    expected: number,
+    flow: Flow,
+    processId?: string,
+    draftRevision?: string | null,
+  ): Promise<Version>
   submit(
     actor: Principal,
     version: number,

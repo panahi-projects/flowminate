@@ -19,6 +19,7 @@ test('HTTP contracts, tenant isolation and durable decisions on PostgreSQL', asy
   const users = new Map([
     ['a', { user: 'operator', tenant: 'alpha', permissions }],
     ['b', { user: 'operator', tenant: 'beta', permissions }],
+    ['colleague', { user: 'other', tenant: 'alpha', permissions }],
     ['viewer', { user: 'reader', tenant: 'alpha', permissions: ['read'] }],
   ])
   async function start() {
@@ -61,6 +62,7 @@ test('HTTP contracts, tenant isolation and durable decisions on PostgreSQL', asy
     'get /flows/catalog',
     'get /flows/runs',
     'post /flows/archive',
+    'post /flows/draft',
     'post /flows/publish',
     'post /flows/runs',
     'post /flows/runs/{id}/review',
@@ -84,6 +86,16 @@ test('HTTP contracts, tenant isolation and durable decisions on PostgreSQL', asy
   assert.match((await api('publish', publish, 'viewer', 403, 'en;q=0.1, fa-IR;q=0.9')).message, /اجازه/)
   assert.equal((await api('publish', publish, 'viewer', 403, 'de')).message, 'Permission denied.')
   assert.equal((await api('publish', publish)).version, 1)
+  const draft = { processId: 'main', expected: 1, revision: null, flow: { ...sample, edges: [] } }
+  await api('draft', draft, 'unknown', 401)
+  await api('draft', draft, 'viewer', 403)
+  await api('draft', draft, 'b', 409)
+  const { revision } = await api('draft', draft)
+  await api('draft', draft, 'a', 409)
+  assert.equal((await api('active?includeDraft=true')).draft.revision, revision)
+  assert.equal((await api('active?includeDraft=true', null, 'colleague')).draft, undefined)
+  assert.equal((await api('active?includeDraft=true', null, 'viewer')).draft, undefined)
+  await api('publish', { ...publish, expected: 1, draftRevision: randomUUID() }, 'a', 409)
   await api('publish', publish, 'a', 409)
   await api('publish', { expected: 1, flow: { ...sample, edges: [] } }, 'a', 400)
   await api('active', null, 'b', 404)

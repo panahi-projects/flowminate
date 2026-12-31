@@ -35,6 +35,7 @@ import {
 import {
   apiSchema,
   archiveInput,
+  draftInput,
   processKey,
   FlowError,
   decisionInput,
@@ -136,8 +137,8 @@ const Actor = createParamDecorator(
 function route(
   permission: Permission,
   summary: string,
-  response: 'version' | 'workItems' | 'run' | 'archived' | 'catalog',
-  input?: 'publish' | 'submit' | 'review' | 'archive',
+  response: 'version' | 'workItems' | 'run' | 'archived' | 'catalog' | 'draftSaved',
+  input?: 'publish' | 'submit' | 'review' | 'archive' | 'draftInput',
 ) {
   return applyDecorators(
     SetMetadata(ACL, permission),
@@ -166,11 +167,26 @@ function parse<T>(
 @UseFilters(ErrorFilter)
 class FlowController {
   constructor(@Inject(CONFIG) private config: FlowConfig) {}
+  @Post('draft')
+  @route('publish', 'Save a private workflow draft', 'draftSaved', 'draftInput')
+  saveDraft(@Actor() actor: Principal, @Body() body: unknown) {
+    if (!this.config.store.saveDraft) throw new FlowError('invalid')
+    return this.config.store.saveDraft(actor, parse(draftInput, body))
+  }
   @Get('active')
+  @ApiQuery({ name: 'includeDraft', required: false, type: Boolean })
   @ApiQuery({ name: 'processId', required: false, type: String })
   @route('read', 'Get the latest published workflow', 'version')
-  async active(@Actor() actor: Principal, @Query('processId') key?: string) {
-    const current = await this.config.store.active(actor, parse(processKey, key ?? 'main'))
+  async active(
+    @Actor() actor: Principal,
+    @Query('processId') key?: string,
+    @Query('includeDraft') include?: string,
+  ) {
+    const current = await this.config.store.active(
+      actor,
+      parse(processKey, key ?? 'main'),
+      include === 'true',
+    )
     if (!current) throw new FlowError('missing')
     return current
   }
@@ -190,8 +206,8 @@ class FlowController {
   @Post('publish')
   @route('publish', 'Publish a workflow revision', 'version', 'publish')
   publish(@Actor() actor: Principal, @Body() body: unknown) {
-    const { flow, expected, processId } = parse(publishInput, body)
-    return this.config.store.publish(actor, expected, flow, processId)
+    const { flow, expected, processId, draftRevision } = parse(publishInput, body)
+    return this.config.store.publish(actor, expected, flow, processId, draftRevision)
   }
 
   @Post('runs')

@@ -32,6 +32,8 @@ type Props = {
   version: number
   dirty: boolean
   change: (f: Flow) => void
+  saveDraft?: () => Promise<void>
+  draftSaved?: boolean
   publish: () => Promise<void>
   busy: boolean
 }
@@ -91,6 +93,8 @@ export function Workbench({
   busy,
   change,
   publish,
+  saveDraft,
+  draftSaved,
   appearance,
   tools,
   run,
@@ -99,6 +103,7 @@ export function Workbench({
   const { lang, t, error, num, rtl } = useUI()
   const [mode, setMode] = useState<Mode>('canvas')
   const [library, show] = useState(false)
+  const [saving, saveOptions] = useState(false)
   const [menu, more] = useState(false)
   const [name, rename] = useState<string>()
   const [failure, fail] = useState('')
@@ -131,9 +136,32 @@ export function Workbench({
     write(undefined)
     fail('')
   }
+  async function persist() {
+    if (busy || archived || mode === 'simulate' || issue) return
+    saveOptions(false)
+    if (!saveDraft) return validated(publish)
+    try {
+      fail('')
+      await saveDraft()
+    } catch (err) {
+      fail(error(err))
+    }
+  }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (e.key === 'Escape') more(false)
+      if (e.key === 'Escape') {
+        more(false)
+        saveOptions(false)
+      }
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        (e.code === 'KeyS' || e.key.toLowerCase() === 's') &&
+        !document.querySelector('dialog[open]')
+      ) {
+        e.preventDefault()
+        if (!e.repeat) void persist()
+        return
+      }
       if (
         (e.ctrlKey || e.metaKey) &&
         !document.querySelector('dialog[open]') &&
@@ -230,7 +258,9 @@ export function Workbench({
               {archived
                 ? t('بایگانی شده', 'Archived')
                 : dirty
-                  ? t('پیش‌نویس', 'Draft')
+                  ? draftSaved
+                    ? t('پیش‌نویس ذخیره شد', 'Draft saved')
+                    : t('تغییرات جدید', 'Unsaved changes')
                   : t('منتشر شده', 'Published')}{' '}
               · {t('نسخه', 'Version')} {num(version)}
             </small>
@@ -319,14 +349,36 @@ export function Workbench({
                 {t('اجرا', 'Run')}
               </button>
             )}
-            <button
-              className="fm-btn primary"
-              disabled={busy || preview || !!issue || archived}
-              onClick={() => void validated(publish)}
+            <div
+              className="fm-more"
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) saveOptions(false)
+              }}
             >
-              <Rocket />
-              {t('انتشار', 'Publish')}
-            </button>
+              <button
+                className="fm-btn primary"
+                disabled={busy || preview || !!issue || archived}
+                aria-expanded={saving}
+                onClick={() => saveOptions(!saving)}
+              >
+                <CloudCheck />
+                {t('ذخیره', 'Save')}
+              </button>
+              {saving && (
+                <div className="fm-menu" onClick={() => saveOptions(false)}>
+                  {saveDraft && (
+                    <button onClick={() => void persist()}>
+                      <CloudCheck />
+                      {t('ذخیره پیش‌نویس', 'Save draft')} <kbd dir="ltr">Ctrl+S</kbd>
+                    </button>
+                  )}
+                  <button onClick={() => void validated(publish)}>
+                    <Rocket />
+                    {t('ذخیره و انتشار', 'Save and publish')}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
           <input
             hidden

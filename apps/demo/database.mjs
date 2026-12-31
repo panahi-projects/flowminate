@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { createServer } from 'node:net'
 import EmbeddedPostgres from 'embedded-postgres'
 import pg from 'pg'
-import { migration, studioMigration, PostgresStore } from '@flowminate/postgres'
+import { draftMigration, migration, studioMigration, PostgresStore } from '@flowminate/postgres'
 
 async function availablePort() {
   const socket = createServer()
@@ -92,6 +92,9 @@ export async function database(dir, actions = {}) {
     ) {
       await admin.query(studioMigration)
     }
+    if (!(await admin.query("SELECT to_regclass('flowminate.drafts') AS drafts")).rows[0].drafts)
+      await admin.query(draftMigration)
+    await admin.query('GRANT SELECT,INSERT,UPDATE,DELETE ON flowminate.drafts TO flowminate_app')
     await admin.query(`GRANT SELECT,INSERT ON flowminate.processes,flowminate.deliveries TO flowminate_app;
       GRANT UPDATE (archived) ON flowminate.processes TO flowminate_app;
       GRANT UPDATE (state) ON flowminate.deliveries TO flowminate_app;`)
