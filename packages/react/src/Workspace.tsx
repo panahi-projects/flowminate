@@ -135,7 +135,7 @@ function Application({
       }
     if (draftKey)
       try {
-        localStorage.setItem(draftKey + ':last', id)
+        localStorage.setItem(draftKey + ':@last', id)
       } catch {}
     view({ id, version, flow })
     open(undefined)
@@ -149,7 +149,7 @@ function Application({
       let last = initialProcessId
       if (draftKey)
         try {
-          last = localStorage.getItem(draftKey + ':last') ?? last
+          last = localStorage.getItem(draftKey + ':@last') ?? last
         } catch {}
       const match =
         workflows.find((s) => s.processId === last && !s.archived) ??
