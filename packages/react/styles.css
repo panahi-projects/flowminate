@@ -504,6 +504,18 @@
 .fm .react-flow__handle.connectingto {
   box-shadow: 0 0 0 7px color-mix(in srgb, var(--tone) 26%, transparent);
 }
+.fm .react-flow__handle.fm-extra-port {
+  opacity: 0.22;
+}
+.fm-card:hover .fm-extra-port,
+.fm .selected .fm-extra-port,
+.fm .react-flow:has(.connectingfrom) .fm-extra-port {
+  opacity: 1;
+}
+.fm .react-flow__handle.fm-extra-port.target {
+  background: var(--node);
+  border-color: var(--tone);
+}
 .fm .react-flow__edge {
   cursor: pointer;
 }

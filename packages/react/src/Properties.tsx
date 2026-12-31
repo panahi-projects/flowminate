@@ -282,6 +282,21 @@ export function Properties({
                       ))}
                   </select>
                 </Field>
+                {(['sourceSide', 'targetSide'] as const).map((end) => (
+                  <Field
+                    key={end}
+                    label={end === 'sourceSide' ? t('سمت مبدأ', 'Source side') : t('سمت مقصد', 'Target side')}
+                  >
+                    <select
+                      value={edge[end] ?? ''}
+                      onChange={(e) => wire({ ...edge, [end]: e.target.value || undefined })}
+                    >
+                      <option value="">{t('خودکار', 'Automatic')}</option>
+                      <option value="top">{t('بالا', 'Top')}</option>
+                      <option value="bottom">{t('پایین', 'Bottom')}</option>
+                    </select>
+                  </Field>
+                ))}
                 <Field label={t('شکل اتصال', 'Line shape')}>
                   <select
                     value={edge.style ?? 'smoothstep'}

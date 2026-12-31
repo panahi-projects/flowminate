@@ -88,7 +88,25 @@ function Card({ data: { step: n, menu, vertical, hint, active, done } }: NodePro
       ].join(' ')}
     >
       {!isStart(n) && (
-        <Handle type="target" position={vertical ? Position.Top : rtl ? Position.Right : Position.Left} />
+        <>
+          <Handle
+            id="in"
+            type="target"
+            position={vertical ? Position.Top : rtl ? Position.Right : Position.Left}
+            style={vertical ? { left: '24%' } : undefined}
+          />
+          {([Position.Top, Position.Bottom] as const).map((side) => (
+            <Handle
+              key={side}
+              type="target"
+              position={side}
+              id={side}
+              title={t('ورودی', 'Input')}
+              className="fm-extra-port"
+              style={{ left: '36%' }}
+            />
+          ))}
+        </>
       )}
       {n.kind === 'action' && spec?.renderNode ? (
         <div className="fm-custom-content">
@@ -177,6 +195,19 @@ function Card({ data: { step: n, menu, vertical, hint, active, done } }: NodePro
           )}
         </>
       )}
+      {([Position.Top, Position.Bottom] as const).flatMap((side) =>
+        outputs.map((p, i) => (
+          <Handle
+            key={side + p}
+            type="source"
+            position={side}
+            id={p + ':' + side}
+            title={t('خروجی', 'Output') + ' · ' + p}
+            className="fm-extra-port"
+            style={{ left: i ? '82%' : '63%', background: p === 'next' ? 'var(--tone)' : branchColor(p) }}
+          />
+        )),
+      )}
       {outputs.map((p, i) => (
         <Handle
           key={p}
@@ -185,7 +216,15 @@ function Card({ data: { step: n, menu, vertical, hint, active, done } }: NodePro
           title={p}
           position={vertical ? Position.Bottom : rtl ? Position.Left : Position.Right}
           style={{
-            [vertical ? 'left' : 'top']: outputs.length === 1 ? '50%' : i ? '74%' : '26%',
+            [vertical ? 'left' : 'top']: vertical
+              ? i
+                ? '93%'
+                : '51%'
+              : outputs.length === 1
+                ? '50%'
+                : i
+                  ? '74%'
+                  : '26%',
             background: p === 'next' ? 'var(--tone)' : branchColor(p),
           }}
         />
@@ -330,7 +369,8 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
           id,
           source: e.from,
           target: e.to,
-          sourceHandle: e.port,
+          sourceHandle: e.sourceSide ? e.port + ':' + e.sourceSide : e.port,
+          targetHandle: e.targetSide ?? 'in',
           type: e.style ?? 'smoothstep',
           label: e.label || (e.port === 'next' ? '' : port[e.port]),
           selected: selected === id,
@@ -370,7 +410,15 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
   }
   function connect(c: Connection, old?: Link) {
     if (locked) return
-    const edge: Link = { ...old, from: c.source, to: c.target, port: c.sourceHandle as Link['port'] }
+    const [port, side] = c.sourceHandle?.split(':') ?? []
+    const edge: Link = {
+      ...old,
+      from: c.source,
+      to: c.target,
+      port: port as Link['port'],
+      sourceSide: side as Link['sourceSide'],
+      targetSide: c.targetHandle === 'in' ? undefined : (c.targetHandle as Link['targetSide']),
+    }
     if (!canLink(flow, edge, old))
       return fail(
         t(
@@ -455,8 +503,8 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
         ...next,
         edges: [
           ...flow.edges.filter((e) => e !== (original ?? split)),
-          { ...split, to: node.id },
-          { from: node.id, port: 'next', to: split.to },
+          { ...split, to: node.id, targetSide: undefined },
+          { from: node.id, port: 'next', to: split.to, targetSide: split.targetSide },
         ],
       })
       stage(next)

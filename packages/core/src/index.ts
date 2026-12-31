@@ -88,7 +88,10 @@ export const ports = {
   project: [],
   reject: [],
 } as const
+const side = z.enum(['top', 'bottom'])
 const link = z.strictObject({
+  sourceSide: side.optional(),
+  targetSide: side.optional(),
   from: id,
   port: z.enum(['next', 'above', 'otherwise', 'approve', 'reject', 'yes', 'no']),
   label: z.string().max(50).optional(),
