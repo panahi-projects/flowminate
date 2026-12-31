@@ -37,6 +37,15 @@ export default function Page() {
       initialProcessId="leads"
       actions={actions}
       menuActions={menuActions}
+      apis={[
+        { id: 'lookupCustomer', inputs: ['name'], outputs: ['customerId'] },
+        {
+          id: 'crm',
+          inputs: ['customerId'],
+          outputs: ['receipt'],
+          paths: ['leads/create', 'contacts/update'],
+        },
+      ]}
       i18n={{ enabled: true, locale: 'fa' }}
       theme={{ mode: 'dark', storageKey: 'flowminate:demo:theme' }}
     />

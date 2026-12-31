@@ -3,6 +3,7 @@ import { Suspense, lazy, useState, useRef } from 'react'
 import { SlidersHorizontal, PanelsTopLeft, Eye, Check, Plus, Trash2 } from 'lucide-react'
 import { draft, isStart, ports, step, type Step, type Flow, type Link } from '@flowminate/core'
 import type { Schema } from 'react-forminate-builder'
+import { ApiSettings } from './ApiSettings.js'
 import { Dialog, useUI, Field } from './shared.js'
 import { Entry } from './Forms.js'
 const Builder = lazy(() => import('./Builder.js'))
@@ -224,6 +225,7 @@ export function Properties({
                   <code dir="ltr">{input.map((f) => '{{' + f.fieldId + '}}').join('  ')}</code>
                 </>
               )}
+              <ApiSettings node={node} flow={flow} update={set} />
               <small className="fm-hint">
                 {t('شناسه', 'ID')} · <bdi>{node.id}</bdi>
               </small>

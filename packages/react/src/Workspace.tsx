@@ -485,6 +485,7 @@ function Application({
                   <span>
                     {d.action} · {status[d.state]}
                     <small>{d.message}</small>
+                    {d.output && <code dir="ltr">{JSON.stringify(d.output)}</code>}
                   </span>
                 </div>
               ))}

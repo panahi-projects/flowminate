@@ -25,6 +25,7 @@ export type StudioOptions = {
   i18n?: I18nOptions | false
   actions?: ActionDefinition[]
   menuActions?: MenuAction[]
+  apis?: import('./shared.js').ApiDefinition[]
 }
 type Prefs = Pick<ThemeOptions, 'mode' | 'side' | 'dark' | 'light'> & { lang?: Locale }
 const palette = {
@@ -45,6 +46,7 @@ export function Studio({
   i18n,
   actions,
   menuActions,
+  apis,
   children,
 }: StudioOptions & { children: (appearance: Appearance) => ReactNode }) {
   const [prefs, set] = useState<Prefs>({})
@@ -74,8 +76,8 @@ export function Studio({
   }
   const lang = enabled && (prefs.lang === 'en' || prefs.lang === 'fa') ? prefs.lang : (options.locale ?? 'fa')
   const ui = useMemo(
-    () => makeUI(lang, actions, options.messages, menuActions),
-    [lang, actions, options.messages, menuActions],
+    () => makeUI(lang, actions, options.messages, menuActions, apis),
+    [lang, actions, options.messages, menuActions, apis],
   )
   const mode = prefs.mode ?? theme?.mode ?? 'dark'
   const name = mode === 'light' || (mode === 'system' && light) ? 'light' : 'dark'

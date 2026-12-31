@@ -42,6 +42,12 @@ export interface MenuAction {
   visible?: (target: ContextTarget) => boolean
   run: (target: ContextTarget, flow: Flow) => Flow | void
 }
+export interface ApiDefinition {
+  id: string
+  inputs: string[]
+  outputs: string[]
+  paths?: string[]
+}
 export interface ActionDefinition {
   id: string
   label: Record<Locale, string>
@@ -74,6 +80,7 @@ export function makeUI(
   actions: ActionDefinition[] = [],
   overrides?: I18nOptions['messages'],
   menuActions: MenuAction[] = [],
+  apis: ApiDefinition[] = [],
 ) {
   const rtl = lang === 'fa'
   const t: Translate = (fa, en) => overrides?.[lang]?.[en] ?? (rtl ? fa : en)
@@ -144,6 +151,7 @@ export function makeUI(
     rtl,
     meta,
     menuActions,
+    apis,
     registry,
     port,
     status,

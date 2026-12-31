@@ -85,6 +85,11 @@ export function simulate(flow: Flow, values: Answers, choices: Record<string, 'a
     from = result.stepId
     port = flow.nodes.find((n) => n.id === from)?.kind === 'task' ? 'next' : (choices[from] ?? 'approve')
   }
+  for (const frame of frames) {
+    const api = flow.nodes.find((n) => n.id === frame.node)?.api
+    if (api)
+      frame.changes.api = { operation: api.operation, path: api.path, inputs: api.inputs, simulated: true }
+  }
   return frames
 }
 export function Simulation({
