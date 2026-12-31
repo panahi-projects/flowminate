@@ -141,7 +141,7 @@ export function Workbench({
   async function persist() {
     if (busy || archived || mode === 'simulate' || issue) return
     saveOptions(false)
-    if (!saveDraft) return validated(publish)
+    if (!saveDraft) return saveOptions(true)
     try {
       fail('')
       await saveDraft()
@@ -151,6 +151,11 @@ export function Workbench({
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      const target = e.target
+      const studio = file.current?.closest('.fm')
+      if (!studio || e.defaultPrevented) return
+      if (target === document.body && document.querySelectorAll('.fm-main').length > 1) return
+      if (target instanceof Element && target !== document.body && !studio.contains(target)) return
       if (e.key === 'Escape') {
         more(false)
         saveOptions(false)
