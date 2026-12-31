@@ -663,51 +663,6 @@
   padding: 10px 13px;
   font-size: 13px;
 }
-.fm .fm-rail {
-  overflow: auto;
-  scrollbar-width: thin;
-}
-.fm .fm-rail .fm-icon {
-  flex-direction: column;
-  gap: 5px;
-  width: calc(100% - 10px);
-  height: 56px;
-  font-size: 11px;
-  line-height: 1.1;
-}
-.fm .fm-rail .fm-icon:hover {
-  color: var(--accent);
-}
-.fm .fm-menu kbd {
-  margin-inline-start: auto;
-  opacity: 0.78;
-  font-size: 11px;
-}
-.fm .fm-actions .fm-menu {
-  min-width: 208px;
-}
-@media (max-width: 905px) {
-  .fm .fm-rail .fm-icon {
-    font-size: 10px;
-    width: 100%;
-  }
-}
-@media (max-width: 630px) {
-  .fm .fm-rail {
-    height: 62px;
-    padding: 4px;
-    gap: 1px;
-  }
-  .fm .fm-rail .fm-icon {
-    flex: 1;
-    min-width: 0;
-    height: 51px;
-    gap: 4px;
-  }
-  .fm-rail .fm-spacer {
-    display: none;
-  }
-}
 .fm .fm-context {
   position: fixed;
   inset-inline-end: auto;
