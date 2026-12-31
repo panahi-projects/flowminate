@@ -8,6 +8,7 @@ import {
   type ComponentType,
   type ButtonHTMLAttributes,
   type CSSProperties,
+  type MouseEvent,
 } from 'react'
 import {
   Bell,
@@ -182,17 +183,34 @@ export function Dialog({
   wide?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const startedOnBackdrop = useRef(false)
   const { t } = useUI()
   useEffect(() => {
     const el = ref.current!
     el.showModal()
     return () => el.close()
   }, [])
+
+  function isBackdrop(event: MouseEvent<HTMLDialogElement>) {
+    if (event.target !== event.currentTarget) return false
+    const { top, right, bottom, left } = event.currentTarget.getBoundingClientRect()
+    const { clientX, clientY } = event
+    return clientX < left || clientX >= right || clientY < top || clientY >= bottom
+  }
+
   return (
     <dialog
       ref={ref}
       className={'fm-dialog' + (wide ? ' fm-wide' : '')}
       aria-label={title}
+      onPointerDown={(event) => {
+        startedOnBackdrop.current = event.button === 0 && isBackdrop(event)
+      }}
+      onClick={(event) => {
+        const dismiss = startedOnBackdrop.current && isBackdrop(event)
+        startedOnBackdrop.current = false
+        if (dismiss) close()
+      }}
       onCancel={(e) => {
         e.preventDefault()
         close()
