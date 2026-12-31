@@ -1,0 +1,27 @@
+{
+  "name": "flowminate",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "apps/demo"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build:packages": "tsc -b packages/core packages/postgres packages/nestjs packages/react",
+    "dev": "npm run build:packages && npm run dev -w apps/demo",
+    "start": "npm run start -w apps/demo",
+    "build": "npm run build:packages && npm run build -w apps/demo",
+    "test": "npm run build:packages && node --test tests/*.test.mjs",
+    "typecheck": "npm run build:packages && tsc --noEmit -p apps/demo"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/pg": "^8",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "5.9.3"
+  }
+}

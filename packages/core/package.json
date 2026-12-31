@@ -1,0 +1,14 @@
+{
+  "name": "@flowminate/core",
+  "type": "module",
+  "version": "0.1.0",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist/*.js",
+    "dist/*.d.ts"
+  ],
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
