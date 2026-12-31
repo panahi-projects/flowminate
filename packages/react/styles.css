@@ -849,6 +849,20 @@
   --rf-text: var(--panel-ink);
   --rf-primary: var(--accent);
 }
+.fm-entry .fb-renderer {
+  color: var(--panel-ink);
+  color-scheme: inherit;
+  --fb-font: 'Vazirmatn Variable', Tahoma, Arial, sans-serif;
+  --fb-ink: var(--panel-ink);
+  --fb-body: var(--panel-ink);
+  --fb-muted: var(--muted);
+  --fb-input: var(--rule);
+  --fb-white: var(--panel);
+  --fb-accent: var(--accent);
+}
+.fm-dialog:has(.fm-entry) {
+  width: min(744px, 95vw);
+}
 .fm-entry form {
   display: grid;
   gap: 14px;

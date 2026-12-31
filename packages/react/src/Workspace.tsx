@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import {
   isStart,
+  checkFlow,
   type WorkItem,
   type Version,
   type Flow,
@@ -33,6 +34,7 @@ export interface WorkspaceProps extends StudioOptions {
 }
 type Modal =
   | { kind: 'catalog' | 'inbox' | 'projects' }
+  | { kind: 'draftRun' }
   | { kind: 'detail'; item: WorkItem }
   | { kind: 'run'; version: Version; id: string; requestId: string }
   | { kind: 'new'; copy?: Summary }
@@ -288,13 +290,15 @@ function Application({
       matches([r.processName, ...Object.values(r.quote)].join(' ')),
   )
   const title =
-    modal?.kind === 'new'
-      ? modal.copy
-        ? t('تکثیر فرایند', 'Duplicate workflow')
-        : t('فرایند جدید', 'New workflow')
-      : (item?.processName ??
-        intake?.label ??
-        (isCatalog ? catalogTitle : modal?.kind === 'projects' ? projects : inbox))
+    modal?.kind === 'draftRun'
+      ? t('اجرا با تغییرات فرم', 'Run with form changes')
+      : modal?.kind === 'new'
+        ? modal.copy
+          ? t('تکثیر فرایند', 'Duplicate workflow')
+          : t('فرایند جدید', 'New workflow')
+        : (item?.processName ??
+          intake?.label ??
+          (isCatalog ? catalogTitle : modal?.kind === 'projects' ? projects : inbox))
   return (
     <>
       {doc ? (
@@ -304,7 +308,7 @@ function Application({
           flow={doc.flow}
           version={doc.version.version}
           change={(flow) => view((old) => (old ? { ...old, flow } : old))}
-          run={() => run(doc.id)}
+          run={() => (dirty ? open({ kind: 'draftRun' }) : run(doc.id))}
         />
       ) : (
         <div className="fm-stack">
@@ -326,7 +330,37 @@ function Application({
       {modal && (
         <Dialog title={title} close={close}>
           {failure}
-          {modal.kind === 'new' ? (
+          {modal.kind === 'draftRun' && doc ? (
+            <div className="fm-stack">
+              <p>
+                {t(
+                  'فرم و نمودار پیش‌نویس ممکن است با نسخه منتشرشده متفاوت باشند.',
+                  'This draft may use a different form or layout from the published workflow.',
+                )}
+              </p>
+              <button
+                className="fm-btn primary"
+                disabled={busy}
+                onClick={() =>
+                  void perform(async () => {
+                    checkFlow(doc.flow)
+                    await publish()
+                    open({
+                      kind: 'run',
+                      id: doc.id,
+                      version: await latest(doc.id),
+                      requestId: crypto.randomUUID(),
+                    })
+                  })
+                }
+              >
+                {t('انتشار و اجرا', 'Publish and run')}
+              </button>
+              <button className="fm-btn" disabled={busy} onClick={() => run(doc.id)}>
+                {t('اجرای نسخه منتشرشده', 'Run published version')}
+              </button>
+            </div>
+          ) : modal.kind === 'new' ? (
             <form
               className="fm-stack"
               onSubmit={(e) => {

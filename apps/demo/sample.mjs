@@ -12,12 +12,20 @@ export const sample = {
       fields: [
         {
           fieldId: 'customer',
+          gridColumn: 6,
           type: 'text',
           label: 'نام مشتری',
           required: true,
           placeholder: 'مثلاً شرکت سپهر',
         },
-        { fieldId: 'amount', type: 'number', label: 'مبلغ (دلار)', required: true, placeholder: '۵٬۰۰۰' },
+        {
+          fieldId: 'amount',
+          gridColumn: 6,
+          type: 'number',
+          label: 'مبلغ (دلار)',
+          required: true,
+          placeholder: '۵٬۰۰۰',
+        },
         { fieldId: 'description', type: 'textarea', label: 'شرح خدمات', placeholder: 'توضیحات اختیاری' },
       ],
     },

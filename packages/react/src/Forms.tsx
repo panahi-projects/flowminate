@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
-import { DynamicForm, type FormDataCollectionType } from 'react-forminate'
+import type { FormDataCollectionType } from 'react-forminate'
+import { FormRenderer } from 'react-forminate-builder'
 import { validateAnswers, validateDecision, type FormStep, type Answers } from '@flowminate/core'
 import { useUI } from './shared.js'
 export { Preview } from './Simulation.js'
@@ -38,7 +39,7 @@ export function Entry({
   const [failure, set] = useState('')
   const [busy, lock] = useState(false)
   const [choice, choose] = useState<'approve' | 'reject'>('approve')
-  const { t, error, port } = useUI()
+  const { t, error, port, lang } = useUI()
   const schema = schemaFor(node)
   return (
     <div className="fm-entry">
@@ -53,7 +54,8 @@ export function Entry({
           ))}
         </fieldset>
       )}
-      <DynamicForm
+      <FormRenderer
+        locale={lang}
         formData={{
           ...schema,
           options: {

@@ -308,7 +308,11 @@ export function Workbench({
               <button
                 className="fm-btn"
                 disabled={busy || archived}
-                title={t('اجرای نسخه منتشرشده', 'Run published version')}
+                title={
+                  dirty
+                    ? t('انتخاب نسخه برای اجرا', 'Choose version to run')
+                    : t('اجرای نسخه منتشرشده', 'Run published version')
+                }
                 onClick={run}
               >
                 <Play />
