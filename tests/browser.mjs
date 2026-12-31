@@ -66,9 +66,9 @@ test('Studio edits and restores private workflows in an isolated demo', { timeou
       'Check lead score',
       'Sales review',
       'Send follow-up',
-      'Create project',
+      'Start project',
       'Close lead',
-      'Follow-up logged',
+      'Log activity',
     ]
     example.nodes.forEach((node, i) => {
       node.label = names[i]
@@ -94,6 +94,19 @@ test('Studio edits and restores private workflows in an isolated demo', { timeou
     .nth(1)
     .locator('strong')
     .click({ modifiers: ['Control'] })
+  await page.waitForFunction(() => document.querySelectorAll('.react-flow__node.selected').length === 2)
+  const initial = await nodes.nth(0).boundingBox()
+  const peer = await nodes.nth(1).boundingBox()
+  await page.mouse.move(initial.x + 60, initial.y + 35)
+  await page.mouse.down()
+  await page.mouse.move(initial.x + 85, initial.y + 75, { steps: 12 })
+  await page.mouse.up()
+  await settle()
+  const dy = (await nodes.nth(0).boundingBox()).y - initial.y
+  assert.ok(
+    dy > 25 && Math.abs((await nodes.nth(1).boundingBox()).y - peer.y - dy) < 1,
+    'grouped drag moves both nodes by the same offset',
+  )
   await click('Delete selection')
   await page.waitForFunction(() => document.querySelectorAll('.react-flow__node').length === 5)
   await click('Undo')
@@ -105,6 +118,36 @@ test('Studio edits and restores private workflows in an isolated demo', { timeou
   await page.mouse.up()
   await button('Delete selection').waitFor()
   await page.mouse.click(220, 145)
+  await click('Code')
+  const beforeOverlap = JSON.parse(await editor.inputValue())
+  const overlap = structuredClone(beforeOverlap)
+  overlap.nodes.push({ ...overlap.nodes[0], id: 'duplicateSource' })
+  overlap.edges.push({ ...overlap.edges[0], from: 'duplicateSource' })
+  await editor.fill(JSON.stringify(overlap))
+  await click('Canvas')
+  await settle()
+  const point = await page
+    .locator('.react-flow__edge-interaction')
+    .first()
+    .evaluate((path) => {
+      const p = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM())
+      return { x: p.x, y: p.y }
+    })
+  await page.mouse.click(point.x, point.y)
+  const picker = page.getByLabel('Choose connection')
+  await picker.waitFor()
+  assert.equal(await picker.locator('option').count(), 2)
+  await picker.selectOption('contact:next')
+  await page.locator('.fm-selection').getByText('Edit', { exact: true }).click()
+  await dialog.getByLabel('Source side').selectOption('bottom')
+  await dialog.getByLabel('Target side').selectOption('top')
+  await click('Save changes')
+  await click('Code')
+  const edited = JSON.parse(await editor.inputValue())
+  assert.equal(edited.edges[0].sourceSide, 'bottom')
+  assert.equal(edited.edges.at(-1).sourceSide, undefined)
+  await editor.fill(JSON.stringify(beforeOverlap))
+  await click('Canvas')
   await click('Add node')
   await click('Custom API node')
   await dialog.getByLabel('Node name').fill('My custom step')
@@ -131,8 +174,20 @@ test('Studio edits and restores private workflows in an isolated demo', { timeou
   assert.equal(restored.edges[0].targetSide, 'top')
   assert.equal(restored.nodes.at(-1).label, 'My custom step')
   restored.nodes.pop()
-  restored.nodes[0].fields[0].gridColumn = 6
   await editor.fill(JSON.stringify(restored))
+  await click('Canvas')
+  await settle()
+  await nodes.first().locator('strong').dblclick()
+  await click('Form builder')
+  await dialog.locator('.fb-cell').first().click()
+  const resize = dialog.locator('.fb-resize[data-side="1"]')
+  for (let i = 0; i < 6; i++) await resize.press('ArrowLeft')
+  await dialog.locator('.fm-tabs').getByText('Preview').click()
+  const preview = dialog.locator('.fm-entry input')
+  assert.ok(Math.abs((await preview.first().boundingBox()).y - (await preview.nth(1).boundingBox()).y) < 3)
+  await click('Save changes')
+  await click('Code')
+  assert.equal(JSON.parse(await editor.inputValue()).nodes[0].fields[0].gridColumn, 6)
   await click('Canvas')
   await click('Save')
   await click('Save and publish')
