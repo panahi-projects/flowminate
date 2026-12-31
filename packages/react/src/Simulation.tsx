@@ -1,7 +1,7 @@
 'use client'
 import {useState,useMemo,useEffect,type ReactNode} from 'react'
 import {X,Pause,Play,StepForward,RotateCcw,Check,ChevronDown} from 'lucide-react'
-import {advance,checkFlow,isStart,interpolate,validateAnswers,type Field,type Flow,type Answers,type Link} from '@flowminate/core'
+import {advance,checkFlow,isStart,interpolate,validateAnswers,conditionMatches,cents,type Field,type Flow,type Answers,type Link} from '@flowminate/core'
 import {useUI,IconButton,Field as Control,tone} from './shared.js'
 
 export type Frame={node:string; via?:string; changes:Record<string,unknown>}
@@ -26,12 +26,14 @@ export function simulate(flow:Flow,values:Answers,choices:Record<string,'approve
  if(j===0)continue
  const step=flow.nodes.find(n=>n.id===key)!
  const previous=result.path[j-1]!
- const link=flow.edges.find(e=>e.from===previous&&e.to===key&&(j!==1||e.port===port))!
+ const prev=flow.nodes.find(n=>n.id===previous)!
+ const taken=prev.kind==='condition'?(conditionMatches(prev,input)?'yes':'no'):prev.kind==='decision'?(cents(input.amount!)>prev.thresholdCents?'above':'otherwise'):prev.kind==='action'?'next':port
+ const link=flow.edges.find(e=>e.from===previous&&e.port===taken)!
  const changes:Record<string,unknown>={}
  if(step.kind==='condition'||step.kind==='decision'){
  const field=step.kind==='condition'?step.field:'amount'
  changes[field]=input[field]??''
- changes.branch=flow.edges.find(e=>e.from===key&&e.to===result.path[j+1])?.port
+ changes.branch=step.kind==='condition'?(conditionMatches(step,input)?'yes':'no'):(cents(input.amount!)>step.thresholdCents?'above':'otherwise')
  }else if(step.kind==='action'){
  changes.action=step.action
  changes.simulated=Object.fromEntries(Object.entries(step.config).map(([k,v])=>[k,interpolate(v,input)]))
@@ -64,6 +66,8 @@ export function Simulation({flow,close,children}:{flow:Flow;close?:()=>void;chil
  return ()=>clearTimeout(timer)
  },[playing,index,last,speed])
  const frame=frames[index]
+ const previous=frames[index-1]
+ const next=frames[index+1]
  const reset=()=>{move(0);play(false)}
  return <>{children?.(frames,index)}
  <aside className="fm-side fm-simulation">
@@ -73,7 +77,7 @@ export function Simulation({flow,close,children}:{flow:Flow;close?:()=>void;chil
  <IconButton className="primary" disabled={!frame} title={last?t('از ابتدا','Replay'):playing?t('مکث','Pause'):t('ادامه','Resume')} onClick={()=>{if(last)move(0);play(last||!playing)}}>{last?<RotateCcw/>:playing?<Pause/>:<Play/>}</IconButton>
  <IconButton title={t('گام بعد','Next step')} disabled={last} onClick={()=>{play(false);move(index+1)}}><StepForward/></IconButton>
  <select className="fm-input" aria-label={t('سرعت','Speed')} dir="ltr" value={speed} onChange={e=>setSpeed(Number(e.target.value))}>{[0.5,1,2,4].map(v=><option key={v} value={v}>{v}×</option>)}</select>
- <span>{num(frame?index+1:0)} / {num(frames.length)}</span></div>
+ <span dir="ltr">{num(frame?index+1:0)} / {num(frames.length)}</span></div>
  <details onToggle={e=>{if(e.currentTarget.open)play(false)}}><summary>{t('ورودی و تصمیم‌ها','Inputs and decisions')} <ChevronDown size={16}/></summary>
  {start.fields.map(f=><Control key={f.fieldId} label={f.label}><input dir="auto" value={data[f.fieldId]} onChange={e=>{reset();update({...data,[f.fieldId]:e.target.value})}}/></Control>)}
  {flow.nodes.filter(n=>n.kind==='approval').map(n=><Control label={n.label} key={n.id}><select value={choices[n.id]??'approve'} onChange={e=>{reset();choose({...choices,[n.id]:e.target.value as 'approve'|'reject'})}}><option value="approve">{port.approve}</option><option value="reject">{port.reject}</option></select></Control>)}
@@ -81,7 +85,7 @@ export function Simulation({flow,close,children}:{flow:Flow;close?:()=>void;chil
  {run.error&&<span className="fm-error">{run.error}</span>}
  <div className="fm-trace">{frames.map((f,i)=>{const n=flow.nodes.find(n=>n.id===f.node)!;const {Icon,color}=meta(n.kind,n.kind==='action'?n.action:undefined)
  return <button key={n.id} style={tone(color)} aria-current={i===index?'step':undefined} onClick={()=>{play(false);move(i)}}><Icon size={17}/>{n.label}{i<index&&<Check size={16}/>}</button>})}</div>
- {frame&&<div aria-live="polite"><b>{t('تغییرات این گام','Step changes')}</b><pre className="fm-json" dir="ltr">{JSON.stringify(frame.changes,null,2)}</pre></div>}
+ {frame&&<div aria-live="polite"><b>{t('تغییرات این گام','Step changes')}</b><pre className="fm-json" dir="ltr">{JSON.stringify({before:previous?.node??null,current:frame.node,...frame.changes,next:next?.node??null},null,2)}</pre></div>}
  </div></aside></>
 }
 export function Preview({flow}:{flow:Flow}){

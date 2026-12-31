@@ -1,11 +1,11 @@
 'use client'
 import {useState,useMemo,useEffect,type ReactNode,type CSSProperties} from 'react'
 import {Sun,Moon,Monitor,X,PanelLeft,PanelRight,RotateCcw,Check} from 'lucide-react'
-import {UI,makeUI,useUI,IconButton,type I18nOptions,type ActionDefinition,type Locale} from './shared.js'
+import {UI,makeUI,useUI,IconButton,type I18nOptions,type ActionDefinition,type MenuAction,type Locale} from './shared.js'
 export type Colors={accent:string;canvas:string;panel:string;node:string;line:string}
 type Mode='dark'|'light'|'system'
 export type ThemeOptions={mode?:Mode;side?:'right'|'left';storageKey?:string;dark?:Partial<Colors>;light?:Partial<Colors>}
-export type StudioOptions={theme?:ThemeOptions;i18n?:I18nOptions|false;actions?:ActionDefinition[]}
+export type StudioOptions={theme?:ThemeOptions;i18n?:I18nOptions|false;actions?:ActionDefinition[];menuActions?:MenuAction[]}
 type Prefs=Pick<ThemeOptions,'mode'|'side'|'dark'|'light'>&{lang?:Locale}
 const palette={dark:{accent:'#59e2bd',canvas:'#0e1522',panel:'#151f2f',node:'#1b293c',line:'#7792b5'},light:{accent:'#04755f',canvas:'#f2f6fb',panel:'#ffffff',node:'#ffffff',line:'#637f9e'}}
 const presets=['#59e2bd','#66abff','#b59aff','#ff99ab','#ffbd6b','#66dcea']
@@ -15,7 +15,7 @@ function ink(hex:string){
  return r!*.2126+g!*.7152+b!*.0722>.179?'#0a1824':'#f0f5ff'
 }
 export type Appearance={open:()=>void;switchLanguage?:(()=>void)}
-export function Studio({theme,i18n,actions,children}:StudioOptions & {children:(appearance:Appearance)=>ReactNode}){
+export function Studio({theme,i18n,actions,menuActions,children}:StudioOptions & {children:(appearance:Appearance)=>ReactNode}){
  const [prefs,set]=useState<Prefs>({})
  const [light,system]=useState(false)
  const [show,toggle]=useState(false)
@@ -31,7 +31,7 @@ export function Studio({theme,i18n,actions,children}:StudioOptions & {children:(
  },[key])
  const update=(patch:Prefs)=>{const next={...prefs,...patch};set(next);try{localStorage.setItem(key,JSON.stringify(next))}catch{}}
  const lang=enabled&&(prefs.lang==='en'||prefs.lang==='fa')?prefs.lang:options.locale??'fa'
- const ui=useMemo(()=>makeUI(lang,actions,options.messages),[lang,actions,options.messages])
+ const ui=useMemo(()=>makeUI(lang,actions,options.messages,menuActions),[lang,actions,options.messages,menuActions])
  const mode=prefs.mode??theme?.mode??'dark'
  const name=mode==='light'||(mode==='system'&&light)?'light':'dark'
  const side=prefs.side??theme?.side??(ui.rtl?'left':'right')

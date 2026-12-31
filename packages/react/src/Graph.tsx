@@ -3,8 +3,8 @@ import {useState,useRef,useEffect,useMemo,useCallback,type MouseEvent} from 'rea
 import {Background,ReactFlow,ReactFlowProvider,MiniMap,Handle,Position,useNodesState,useReactFlow,useViewport,MarkerType,type Node,type NodeProps,type Connection,type Edge} from '@xyflow/react'
 import {Plus,Minus,Scan,Hand,MousePointer2,Workflow,Ellipsis,Check,Pencil,Copy,Trash2,Search,X,GripVertical,SquareDashedMousePointer,ArrowUpRight,Repeat2,Map as MapIcon} from 'lucide-react'
 import {isStart,ports,type Flow,type Link,type Step} from '@flowminate/core'
-import {useUI,tone,IconButton} from './shared.js'
-import {Properties,canLink,edgeKey,operators,type Target} from './Properties.js'
+import {useUI,tone,IconButton,type ContextTarget} from './shared.js'
+import {Properties,canLink,edgeKey,operators,validateDraft,type Target} from './Properties.js'
 import type {Frame} from './Simulation.js'
 
 type Point={x:number;y:number}
@@ -20,6 +20,7 @@ function Card({data:{step:n,menu,vertical,hint,active,done}}:NodeProps<CanvasNod
  const terminal=outputs.length===0
  return <div dir={rtl?'rtl':'ltr'} style={tone(color)} className={['fm-card',n.kind,terminal?'terminal':'',active?'is-current':done?'done':''].join(' ')}>
  {!isStart(n)&&<Handle type="target" position={vertical?Position.Top:rtl?Position.Right:Position.Left}/>}
+ {n.kind==='action'&&spec?.renderNode?<div className="fm-custom-content">{spec.renderNode(n,lang)}<IconButton title={t('گزینه‌ها','Options')} className="nodrag" onClick={e=>{e.stopPropagation();menu(e,n)}}><Ellipsis/></IconButton></div>:<>
  <div className="fm-card-row">
  <span className="fm-glyph"><Icon size={22}/></span>
  <div className="fm-card-title"><span>{title}</span><strong title={n.label}>{n.label}</strong></div>
@@ -31,6 +32,7 @@ function Card({data:{step:n,menu,vertical,hint,active,done}}:NodeProps<CanvasNod
  n.kind==='condition'||n.kind==='decision'?<><span>{hint}</span><bdi dir="ltr" className="fm-op">{n.kind==='condition'?(n.operator==='contains'?t('شامل','contains'):operators[n.operator])+' '+n.value:'> '+num(n.thresholdCents/100)}</bdi></>:
  n.kind==='action'&&<>{spec?.render?spec.render(n,lang):<><ArrowUpRight size={15}/><span>{n.config.message??Object.values(n.config)[0]??n.action}</span></>}</>}
  </div>}
+ </>}
  {outputs.map((p,i)=><Handle key={p} id={p} type="source" title={p} position={vertical?Position.Bottom:rtl?Position.Left:Position.Right} style={{[vertical?'left':'top']:outputs.length===1?'50%':i?'74%':'26%',background:p==='next'?'var(--tone)':branchColor(p)}}/>)}
  </div>
 }
@@ -56,13 +58,15 @@ export function arrange(flow:Flow){
 const bound=(x:number)=>Math.max(-5000,Math.min(5000,Math.round(x)))
 type Menu=Point & {target?:Target}
 function Canvas({flow,change,library,show,frames,index=0,fail,rename,locked}:Props){
- const {rtl,t,meta,registry,port}=useUI()
+ const {rtl,t,meta,registry,port,lang,menuActions,error}=useUI()
  const {fitView,screenToFlowPosition,zoomIn,zoomOut}=useReactFlow()
  const [pan,hand]=useState(false)
  const [map,showMap]=useState(true)
  const [selected,select]=useState('')
  const [menu,open]=useState<Menu>()
  const [edit,inspect]=useState<Target>()
+ const [pendingFlow,stage]=useState<Flow>()
+ function closeEditor(){inspect(undefined);stage(undefined)}
  const [pending,place]=useState<Point>()
  const [search,query]=useState('')
  const ref=useRef<HTMLDivElement>(null)
@@ -122,7 +126,7 @@ function Canvas({flow,change,library,show,frames,index=0,fail,rename,locked}:Pro
  if(!canLink(flow,edge,old))return fail(t('خروجی آزاد انتخاب کنید یا انتهای اتصال موجود را بکشید.','Use a free output or drag an existing endpoint.'))
  change({...flow,edges:old?flow.edges.map(e=>e===old?edge:e):[...flow.edges,edge]});select(edgeKey(edge))
  }
- function add(kind:Step['kind'],action?:string,point?:Point,copy?:Step,split?:Link){
+ function add(kind:Step['kind'],action?:string,point?:Point,copy?:Step,split?:Link,original?:Link){
  if(locked)return
  if(flow.nodes.length>=80)return fail(t('ظرفیت بوم ۸۰ گره است.','Maximum of 80 nodes.'))
  const spec=meta(kind,action)
@@ -141,14 +145,22 @@ function Canvas({flow,change,library,show,frames,index=0,fail,rename,locked}:Pro
  }
  let next={...flow,nodes:[...flow.nodes,node]}
  if(split){
- next=arrange({...next,edges:[...flow.edges.filter(e=>e!==split),{...split,to:node.id},{from:node.id,port:'next',to:split.to}]})
- inspect({node:next.nodes.find(n=>n.id===node.id)!})
+ next=arrange({...next,edges:[...flow.edges.filter(e=>e!==(original??split)),{...split,to:node.id},{from:node.id,port:'next',to:split.to}]})
+ stage(next);inspect({node:next.nodes.find(n=>n.id===node.id)!});return
  }
  change(next);select(node.id);show(false);place(undefined)
  if(!point)fit()
  }
  const palette=[...(['start','task','condition','approval','project','reject','end'] as const).map(kind=>({kind,action:undefined})),...registry.map(a=>({kind:'action' as const,action:a.id}))]
  const layout=()=>{change(arrange(flow));fit()}
+ function customMenu(item?:Target){
+ const target:ContextTarget=item?.node?{kind:'node',node:item.node}:item?.edge?{kind:'edge',edge:item.edge}:{kind:'canvas'}
+ return menuActions.filter(a=>!a.visible||a.visible(target)).map(({id,label,icon:Icon,run})=>
+ <button key={id} onClick={()=>{
+ try{const next=run(structuredClone(target),structuredClone(flow));if(next)change(validateDraft(next,t('ویرایش نامعتبر','Invalid edit')))}
+ catch(e){fail(error(e))}
+ }}>{Icon&&<Icon size={16}/>}{label[lang]}</button>)
+ }
  function commands(item:Target){
  const {node,edge}=item
  return <>
@@ -160,11 +172,13 @@ function Canvas({flow,change,library,show,frames,index=0,fail,rename,locked}:Pro
  }
  useEffect(()=>{
  if(!menu)return
+ const escape=(e:KeyboardEvent)=>{if(e.key==='Escape')open(undefined)}
+ window.addEventListener('keydown',escape)
  const dismiss=(e:Event)=>{if(!(e.target as Element)?.closest?.('.fm-context'))open(undefined)}
  document.addEventListener('pointerdown',dismiss,true)
- return ()=>document.removeEventListener('pointerdown',dismiss,true)
+ return ()=>{document.removeEventListener('pointerdown',dismiss,true);window.removeEventListener('keydown',escape)}
  },[menu])
- return <section className={'fm-graph'+(portrait?' portrait':'')} ref={ref} onKeyDown={e=>{
+ return <section className={'fm-graph'+(portrait?' portrait':'')} ref={ref} tabIndex={0} onKeyDown={e=>{
  if(edit||locked||(e.target as Element).closest('input,button,textarea,select'))return
  const id=(e.target as Element).closest('[data-id]')?.getAttribute('data-id')
  const item=id?find(id):target
@@ -204,6 +218,7 @@ function Canvas({flow,change,library,show,frames,index=0,fail,rename,locked}:Pro
  <button onClick={layout}><Workflow/>{t('چیدمان خودکار','Auto layout')}</button>
  <button onClick={fit}><Scan/>{t('نمایش همه','Fit view')}</button>
  </>}
+ {customMenu(menu.target)}
  </div>}
  {!locked&&target&&!menu&&!edit&&<div className="fm-selection">{commands(target)}</div>}
  <div className="fm-dock" dir="ltr">
@@ -218,7 +233,7 @@ function Canvas({flow,change,library,show,frames,index=0,fail,rename,locked}:Pro
  {!locked&&<IconButton title={t('چیدمان خودکار','Auto layout')} onClick={layout}><Workflow/></IconButton>}
  </div>
  {!flow.nodes.length&&!locked&&<button className="fm-empty-add fm-btn" onClick={()=>show(true)}><SquareDashedMousePointer/>{t('گره شروع را اضافه کنید','Add a start node')}</button>}
- {edit&&!locked&&<Properties flow={flow} target={edit} save={change} close={()=>inspect(undefined)} remove={()=>remove(edit)} insert={()=>add('task',undefined,undefined,undefined,edit.edge)}/>}
+ {edit&&!locked&&<Properties key={edit.node?.id??'edge'} inserted={!!pendingFlow} flow={pendingFlow??flow} target={edit} save={next=>{change(next);if(pendingFlow)fit()}} close={closeEditor} remove={()=>pendingFlow?closeEditor():remove(edit)} insert={edge=>add('task',undefined,undefined,undefined,edge,edit.edge)}/>}
  </section>
 }
 function Zoom({onClick}:{onClick:()=>void}){const {zoom}=useViewport();return <button onClick={onClick} className="fm-pct">{Math.round(zoom*100)}%</button>}

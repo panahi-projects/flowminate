@@ -1,12 +1,12 @@
 'use client'
 import {useState,useRef,useEffect,type ReactNode} from 'react'
 import {Braces,CloudCheck,CodeXml,Download,Ellipsis,FileUp,Languages,Palette,Play,Redo2,Rocket,Undo2,Workflow,X,Pencil,RotateCcw,Check,AlignLeft,Blocks} from 'lucide-react'
-import {checkFlow,draft,type Flow} from '@flowminate/core'
+import {checkFlow,type Flow} from '@flowminate/core'
 import Graph from './Graph.js'
 import {Simulation} from './Simulation.js'
 import {Studio,type Appearance,type StudioOptions} from './Theme.js'
 import {IconButton,useUI,Dialog,Field} from './shared.js'
-import {canLink} from './Properties.js'
+import {validateDraft} from './Properties.js'
 type Props={flow:Flow;version:number;dirty:boolean;change:(f:Flow)=>void;publish:()=>Promise<void>;busy:boolean}
 type Mode='canvas'|'json'|'simulate'
 const pretty=(f:Flow)=>JSON.stringify(f,null,2)
@@ -14,13 +14,7 @@ export function parseDraft(raw:string,invalid:string){
  if(raw.length>1024*1024)throw new Error(invalid)
  let definition:unknown
  try{definition=JSON.parse(raw)}catch(e){throw new Error(invalid+' · '+((e as Error).message.match(/(?:line|position) [0-9]+(?: column [0-9]+)?/)?.[0]??'JSON'))}
- const parsed=draft.safeParse(definition)
- if(!parsed.success)throw new Error(invalid+' · '+parsed.error.issues[0]?.path.join('.'))
- const flow=parsed.data
- if(new Set(flow.nodes.map(n=>n.id)).size!==flow.nodes.length)throw new Error(invalid+' · nodes.id')
- const bad=flow.edges.findIndex(e=>!canLink(flow,e,e))
- if(bad!==-1)throw new Error(invalid+' · edges.'+bad)
- return flow
+ return validateDraft(definition,invalid)
 }
 export function Rail({appearance,children}:{appearance:Appearance;children?:ReactNode}){
  const {rtl,t}=useUI()

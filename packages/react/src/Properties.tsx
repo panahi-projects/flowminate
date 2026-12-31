@@ -1,7 +1,7 @@
 'use client'
 import {Suspense,lazy,useState,useRef} from 'react'
 import {SlidersHorizontal,PanelsTopLeft,Eye,Check,Plus,Trash2} from 'lucide-react'
-import {isStart,ports,step,type Step,type Flow,type Link} from '@flowminate/core'
+import {draft,isStart,ports,step,type Step,type Flow,type Link} from '@flowminate/core'
 import type {Schema} from 'react-forminate-builder'
 import {Dialog,useUI,Field} from './shared.js'
 import {Entry} from './Forms.js'
@@ -14,11 +14,20 @@ export function canLink(flow:Flow,edge:Link,old?:Link){
  return !!source&&edge.from!==edge.to&&flow.nodes.some(n=>n.id===edge.to&&!isStart(n))&&
  (ports[source.kind] as readonly string[]).includes(edge.port)&&!flow.edges.some(e=>e!==old&&edgeKey(edge)===edgeKey(e))
 }
-export function Properties({flow,target,save,close,remove,insert}:{flow:Flow;target:Target;save:(f:Flow)=>void;close:()=>void;remove:()=>void;insert:()=>void}){
+export function validateDraft(input:unknown,invalid:string){
+ const parsed=draft.safeParse(input)
+ if(!parsed.success)throw new Error(invalid+' · '+parsed.error.issues[0]?.path.join('.'))
+ const flow=parsed.data
+ if(new Set(flow.nodes.map(n=>n.id)).size!==flow.nodes.length)throw new Error(invalid+' · nodes.id')
+ const bad=flow.edges.findIndex(e=>!canLink(flow,e,e))
+ if(bad!==-1)throw new Error(invalid+' · edges.'+bad)
+ return flow
+}
+export function Properties({flow,target,save,close,remove,insert,inserted}:{flow:Flow;target:Target;save:(f:Flow)=>void;close:()=>void;remove:()=>void;insert:(edge:Link)=>void;inserted?:boolean}){
  const {t,port,meta,lang,error}=useUI()
  const [node,set]=useState(target.node)
  const [edge,wire]=useState(target.edge)
- const [tab,switchTab]=useState(0)
+ const [tab,switchTab]=useState(inserted?1:0)
  const [failure,fail]=useState('')
  const [verified,verify]=useState(false)
  const schema=useRef<Schema|undefined>(undefined)
@@ -75,7 +84,7 @@ export function Properties({flow,target,save,close,remove,insert}:{flow:Flow;tar
  <Field label={t('مقصد','Destination')}><select value={edge.to} onChange={e=>wire({...edge,to:e.target.value})}>{flow.nodes.filter(n=>!isStart(n)).map(n=><option key={n.id} value={n.id}>{n.label}</option>)}</select></Field>
  <Field label={t('شکل اتصال','Line shape')}><select value={edge.style??'smoothstep'} onChange={e=>wire({...edge,style:e.target.value as Link['style']})}>{Object.entries({smoothstep:t('گوشه گرد','Rounded'),default:t('منحنی','Curve'),step:t('شکسته','Step'),straight:t('مستقیم','Straight')}).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></Field>
  <label><input type="checkbox" checked={edge.animated??false} onChange={e=>wire({...edge,animated:e.target.checked})}/> {t('حرکت روی مسیر','Animate path')}</label>
- <button className="fm-btn" onClick={insert}><Plus/>{t('افزودن گره و فرم روی مسیر','Insert a form step on this path')}</button></>}
+ <button className="fm-btn" onClick={()=>{if(canLink(flow,edge,target.edge))insert(edge);else fail(t('مسیر را اصلاح کنید.','Correct the connection first.'))}}><Plus/>{t('افزودن گره و فرم روی مسیر','Insert a form step on this path')}</button></>}
  </div>}
  <div className="fm-footer"><button className="fm-btn danger" onClick={remove}><Trash2/>{t('حذف','Delete')}</button><button className="fm-btn" onClick={cancel}>{t('انصراف','Cancel')}</button><button className="fm-btn primary" onClick={()=>void commit()}><Check/>{t('ذخیره تغییرات','Save changes')}</button></div>
  </Dialog>

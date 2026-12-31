@@ -25,6 +25,13 @@ function Application({baseUrl,request=fetch,draftKey,initialProcessId='main',app
  const [notice,say]=useState('')
  const [name,rename]=useState('')
  const [search,filter]=useState('')
+ const [context,menu]=useState<{id:string;x:number;y:number}>()
+ useEffect(()=>{
+ if(!context)return
+ const clear=(e:Event)=>{if(!(e.target as Element).closest?.('.fm-context'))menu(undefined)}
+ document.addEventListener('pointerdown',clear,true)
+ return ()=>document.removeEventListener('pointerdown',clear,true)
+ },[context])
  const current=useRef(0)
  const dirty=!!doc&&JSON.stringify(doc.flow)!==JSON.stringify(doc.version.flow)
  const archived=catalog.find(s=>s.processId===doc?.id)?.archived
@@ -83,7 +90,7 @@ function Application({baseUrl,request=fetch,draftKey,initialProcessId='main',app
  }).catch(e=>warn(error(e)))},1500)
  return ()=>clearTimeout(timer)
  },[modal,call])
- function close(){open(undefined);warn('')}
+ function close(){if(context)return menu(undefined);open(undefined);warn('')}
  function show(kind:'catalog'|'inbox'|'projects'){
  filter('');open({kind});void perform(refresh)
  }
@@ -105,6 +112,7 @@ function Application({baseUrl,request=fetch,draftKey,initialProcessId='main',app
  }finally{lock(false)}
  }
  function create(copy?:Summary){
+ if(!draftKey&&dirty&&!confirm(t('پیش‌نویس کنار گذاشته شود؟','Discard draft?')))return
  rename(copy?(copy.name+' '+t('کپی','Copy')).slice(0,80):'')
  open({kind:'new',copy})
  }
@@ -159,12 +167,17 @@ function Application({baseUrl,request=fetch,draftKey,initialProcessId='main',app
  const archive=()=>void perform(async()=>{
  await call('/archive',{processId:id,expected:s.version,archived:!s.archived});await refresh()
  })
- return <div key={id} className={'fm-record '+(s.archived?'archived':'')} onContextMenu={e=>{e.preventDefault();e.currentTarget.querySelector('button')?.focus()}}>
+ return <div key={id} className={'fm-record '+(s.archived?'archived':'')} onContextMenu={e=>{e.preventDefault();menu({id,x:Math.max(6,Math.min(e.clientX,innerWidth-230)),y:Math.max(6,Math.min(e.clientY,innerHeight-205))})}}>
  <button onClick={edit} disabled={busy}><strong>{s.name}</strong><small>{s.archived?t('بایگانی','Archived'):t('نسخه','Version')+' '+num(s.version)} · {num(s.count)} {t('اجرا','runs')} · {num(s.pending)} {t('باز','open')}</small></button>
  <IconButton title={t('ویرایش','Edit')} disabled={busy||s.archived} onClick={edit}><Pencil/></IconButton>
  <IconButton title={t('اجرا','Run')} disabled={busy||s.archived} onClick={()=>run(id)}><Play/></IconButton>
  <IconButton title={t('تکثیر','Duplicate')} disabled={busy} onClick={()=>create(s)}><Copy/></IconButton>
  <IconButton title={s.archived?t('بازیابی','Restore'):t('بایگانی','Archive')} disabled={busy} onClick={archive}>{s.archived?<ArchiveRestore/>:<Archive/>}</IconButton>
+ {context?.id===id&&<div className="fm-menu fm-context" style={{left:context.x,top:context.y}} onClick={()=>menu(undefined)}>
+ <button onClick={edit} disabled={busy||s.archived}><Pencil/>{t('ویرایش','Edit')}</button>
+ <button onClick={()=>run(id)} disabled={busy||s.archived}><Play/>{t('اجرا','Run')}</button>
+ <button onClick={()=>create(s)} disabled={busy}><Copy/>{t('تکثیر','Duplicate')}</button>
+ <button onClick={archive} disabled={busy}><Archive/>{s.archived?t('بازیابی','Restore'):t('بایگانی','Archive')}</button></div>}
  </div>}):shown.length?shown.map(row=><button className="fm-record" key={row.id} onClick={()=>open({kind:'detail',item:row})}><span><strong>{row.quote.customer??Object.values(row.quote)[0]??row.processName}</strong>
  <small>{row.processName} · {new Date(row.updatedAt).toLocaleString(lang)}</small></span>{status[row.status]}</button>):<small>{t('موردی پیدا نشد.','No matches.')}</small>}
  </div>}

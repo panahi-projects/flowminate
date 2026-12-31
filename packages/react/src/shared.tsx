@@ -1,10 +1,18 @@
 'use client'
 import { createContext,useContext,useEffect,useRef,type ReactNode,type ComponentType,type ButtonHTMLAttributes,type CSSProperties } from 'react'
 import {Bell, Send, MessageCircle, ClipboardCheck, ListTodo, FileText, FolderCheck, GitFork, CircleX, CircleCheck, X, Boxes, ClipboardList} from 'lucide-react'
-import {FlowError,type Step,type Link,type ActionStep} from '@flowminate/core'
+import {FlowError,type Flow,type Step,type Link,type ActionStep} from '@flowminate/core'
 export type Locale='fa'|'en'
 export type Translate=(fa:string,en:string)=>string
 export type I18nOptions={ enabled?:boolean; locale?:Locale; messages?:Partial<Record<Locale,Record<string,string>>>; onChange?:(locale:Locale)=>void }
+export type ContextTarget={kind:'canvas'}|{kind:'node';node:Step}|{kind:'edge';edge:Link}
+export interface MenuAction {
+ id:string
+ label:Record<Locale,string>
+ icon?:ComponentType<{size?:number}>
+ visible?:(target:ContextTarget)=>boolean
+ run:(target:ContextTarget,flow:Flow)=>Flow|void
+}
 export interface ActionDefinition{
  id:string
  label:Record<Locale,string>
@@ -12,6 +20,7 @@ export interface ActionDefinition{
  color?:string
  fields:{key:string;label:Record<Locale,string>;initial?:string}[]
  render?:(step:ActionStep,locale:Locale)=>ReactNode
+ renderNode?:(step:ActionStep,locale:Locale)=>ReactNode
 }
 const msg={key:'message',label:{fa:'متن پیام',en:'Message'}}
 export const builtinActions:ActionDefinition[]=[
@@ -19,7 +28,7 @@ export const builtinActions:ActionDefinition[]=[
  {id:'telegram',label:{fa:'تلگرام',en:'Telegram'},icon:Send,color:'#48b6ff',fields:[msg]},
  {id:'bale',label:{fa:'پیام‌رسان بله',en:'Bale'},icon:MessageCircle,color:'#1bc8ad',fields:[msg]}
 ]
-export function makeUI(lang:Locale='fa',actions:ActionDefinition[]=[],overrides?:I18nOptions['messages']){
+export function makeUI(lang:Locale='fa',actions:ActionDefinition[]=[],overrides?:I18nOptions['messages'],menuActions:MenuAction[]=[]){
  const rtl=lang==='fa'
  const t:Translate=(fa,en)=>overrides?.[lang]?.[en]??(rtl?fa:en)
  const kinds={
@@ -50,7 +59,7 @@ export function makeUI(lang:Locale='fa',actions:ActionDefinition[]=[],overrides?
  if(err instanceof Error && err.name==='Error') return err.message
  return t('درخواست انجام نشد. اتصال به سرور را بررسی کنید.','Request failed. Check your connection.')
  }
- return {lang,t,rtl,meta,registry,port,status,error,num:(n:number)=>number.format(n)}
+ return {lang,t,rtl,meta,menuActions,registry,port,status,error,num:(n:number)=>number.format(n)}
 }
 export const UI=createContext(makeUI())
 export const useUI=()=>useContext(UI)
