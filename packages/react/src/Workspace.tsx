@@ -321,13 +321,16 @@ function Application({
     <>
       <IconButton title={catalogTitle} onClick={() => show('catalog')}>
         <PanelsTopLeft />
+        <span>{t('فرایندها', 'Flows')}</span>
       </IconButton>
       <IconButton title={inbox} onClick={() => show('inbox')}>
         <Inbox />
+        <span>{t('کارتابل', 'Inbox')}</span>
         {pending > 0 && <sup>{num(pending)}</sup>}
       </IconButton>
       <IconButton title={projects} onClick={() => show('projects')}>
         <FolderKanban />
+        <span>{projects}</span>
       </IconButton>
       <i />
     </>

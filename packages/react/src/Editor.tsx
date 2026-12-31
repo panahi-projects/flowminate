@@ -78,10 +78,12 @@ export function Rail({ appearance, children }: { appearance: Appearance; childre
       {appearance.switchLanguage && (
         <IconButton title={rtl ? 'English' : 'فارسی'} onClick={appearance.switchLanguage}>
           <Languages />
+          <span>{rtl ? 'English' : 'فارسی'}</span>
         </IconButton>
       )}
       <IconButton title={t('تنظیمات ظاهر', 'Appearance')} onClick={appearance.open}>
         <Palette />
+        <span>{t('ظاهر', 'Theme')}</span>
       </IconButton>
     </nav>
   )
@@ -239,6 +241,7 @@ export function Workbench({
           onClick={() => show(!library)}
         >
           <Blocks />
+          <span>{t('گره‌ها', 'Nodes')}</span>
         </IconButton>
       </Rail>
       <main className="fm-main">
