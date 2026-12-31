@@ -283,7 +283,61 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
   const { fitView, screenToFlowPosition, zoomIn, zoomOut } = useReactFlow()
   const [pan, hand] = useState(false)
   const [map, showMap] = useState(true)
-  const [selected, select] = useState('')
+  const [selection, setSelection] = useState<string[]>([])
+  const selected = selection.length === 1 ? selection[0]! : ''
+  const select = useCallback((id: string) => setSelection(id ? [id] : []), [])
+  const [candidates, offer] = useState<string[]>([])
+  function pick(e: MouseEvent, id: string) {
+    offer([])
+    if (e.ctrlKey || e.metaKey)
+      setSelection((ids) => (ids.includes(id) ? ids.filter((v) => v !== id) : [...ids, id]))
+    else select(id)
+  }
+  function pickEdge(e: MouseEvent, id: string) {
+    pick(e, id)
+    if (e.ctrlKey || e.metaKey) return
+    const paths = document.elementsFromPoint(e.clientX, e.clientY)
+    const hits = flow.edges.filter((link) =>
+      paths.some(
+        (path) =>
+          path.closest('.react-flow__edge')?.getAttribute('data-testid') === 'rf__edge-' + edgeKey(link),
+      ),
+    )
+    if (hits.length > 1) offer(hits.map(edgeKey))
+  }
+  const marquee = useRef<Point | null>(null)
+  function selectArea(event: MouseEvent) {
+    const start = marquee.current
+    marquee.current = null
+    if (!start || !ref.current) return
+    const left = Math.min(start.x, event.clientX),
+      top = Math.min(start.y, event.clientY)
+    const right = Math.max(start.x, event.clientX),
+      bottom = Math.max(start.y, event.clientY)
+    if (right - left < 3 && bottom - top < 3) return
+    const hits: string[] = []
+    for (const node of ref.current.querySelectorAll<HTMLElement>('.react-flow__node[data-id]')) {
+      const box = node.getBoundingClientRect()
+      if (box.right >= left && box.left <= right && box.top <= bottom && box.bottom >= top)
+        hits.push(node.dataset.id!)
+    }
+    for (const path of ref.current.querySelectorAll<SVGPathElement>('.react-flow__edge-path')) {
+      const key = path.closest('.react-flow__edge')?.getAttribute('data-testid')?.slice('rf__edge-'.length)
+      const matrix = path.getScreenCTM()
+      if (!key || !matrix) continue
+      const length = path.getTotalLength()
+      const steps = Math.min(800, Math.max(1, Math.ceil(length / 5)))
+      for (let i = 0; i <= steps; i++) {
+        const p = path.getPointAtLength((length * i) / steps).matrixTransform(matrix)
+        if (p.x >= left && p.x <= right && p.y >= top && p.y <= bottom) {
+          hits.push(key)
+          break
+        }
+      }
+    }
+    setSelection((old) => (event.ctrlKey || event.metaKey ? [...new Set([...old, ...hits])] : hits))
+    offer([])
+  }
   const [menu, open] = useState<Menu>()
   const [edit, inspect] = useState<Target>()
   const [pendingFlow, stage] = useState<Flow>()
@@ -333,7 +387,7 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
         id: n.id,
         position: transpose ? { x: n.y, y: n.x * 0.64 } : { x: direction * n.x, y: n.y },
         type: 'step',
-        selected: selected === n.id,
+        selected: selection.includes(n.id),
         ariaLabel: n.label,
         data: {
           step: n,
@@ -347,7 +401,7 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
               : t('مبلغ', 'Amount'),
         },
       })),
-    [flow.nodes, direction, vertical, transpose, selected, frames, index, context, start, t],
+    [flow.nodes, direction, vertical, transpose, selection, frames, index, context, start, t],
   )
   const [nodes, setNodes, onNodesChange] = useNodesState(items)
   useEffect(() => {
@@ -362,7 +416,7 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
       flow.edges.map((e): Edge => {
         const id = edgeKey(e),
           active = frames?.[index]?.via === id,
-          chosen = id === selected || id === hovered
+          chosen = selection.includes(id) || id === hovered
         const played = frames?.slice(0, index).some((f) => f.via === id)
         const stroke = active || chosen || played ? 'var(--accent)' : branchColor(e.port)
         return {
@@ -373,7 +427,7 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
           targetHandle: e.targetSide ?? 'in',
           type: e.style ?? 'smoothstep',
           label: e.label || (e.port === 'next' ? '' : port[e.port]),
-          selected: selected === id,
+          selected: selection.includes(id),
           animated: active || (!frames && e.animated),
           interactionWidth: 26,
           style: {
@@ -389,7 +443,7 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
           ariaLabel: e.label || port[e.port],
         }
       }),
-    [flow.edges, frames, selected, index, hovered, port],
+    [flow.edges, frames, selection, index, hovered, port],
   )
   const find = (id: string): Target | undefined => {
     const node = flow.nodes.find((n) => n.id === id)
@@ -397,6 +451,25 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
     return node ? { node } : edge ? { edge } : undefined
   }
   const target = find(selected)
+  function removeSelection() {
+    change({
+      ...flow,
+      nodes: flow.nodes.filter((n) => !selection.includes(n.id)),
+      edges: flow.edges.filter((e) => ![e.from, e.to, edgeKey(e)].some((id) => selection.includes(id))),
+    })
+    select('')
+  }
+  function moveGroup(moved: CanvasNode[]) {
+    if (locked || !moved.length) return
+    const positions = new Map(moved.map((n) => [n.id, toModel(n.position)]))
+    change({
+      ...flow,
+      nodes: flow.nodes.map((n) => {
+        const p = positions.get(n.id)
+        return p ? { ...n, x: bound(p.x), y: bound(p.y) } : n
+      }),
+    })
+  }
   function remove(item: Target) {
     if (locked) return
     const id = item.node?.id
@@ -616,6 +689,11 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
           show(false)
         }
         if (e.key === 'Enter' && item) inspect(item)
+        if ((e.key === 'Delete' || e.key === 'Backspace') && selection.length > 1) {
+          e.preventDefault()
+          removeSelection()
+          return
+        }
         if ((e.key === 'Backspace' || e.key === 'Delete') && item) {
           e.preventDefault()
           remove(item)
@@ -652,14 +730,20 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
           nodesDraggable={!pan && !locked}
           nodesConnectable={!locked}
           elementsSelectable={!locked}
-          panOnDrag={pan || locked ? true : [0, 1]}
-          multiSelectionKeyCode={null}
+          panOnDrag={pan || locked ? true : [1]}
+          selectionOnDrag={!pan && !locked}
+          multiSelectionKeyCode={['Control', 'Meta']}
+          onSelectionStart={(event) => {
+            marquee.current = { x: event.clientX, y: event.clientY }
+          }}
+          onSelectionEnd={selectArea}
+          onSelectionDragStop={(_, nodes) => moveGroup(nodes)}
           onPaneClick={() => {
             open(undefined)
             select('')
           }}
-          onNodeClick={(_, n) => select(n.id)}
-          onEdgeClick={(_, e) => select(e.id)}
+          onNodeClick={(event, n) => pick(event, n.id)}
+          onEdgeClick={(event, e) => pickEdge(event, e.id)}
           onNodeDoubleClick={(_, n) => {
             if (!locked) inspect(find(n.id))
           }}
@@ -669,17 +753,7 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
           onNodeContextMenu={(e, n) => context(e, find(n.id))}
           onPaneContextMenu={(e) => context(e)}
           onEdgeContextMenu={(ev, e) => context(ev, find(e.id))}
-          onNodeDragStop={(_, n) => {
-            if (!locked)
-              change({
-                ...flow,
-                nodes: flow.nodes.map((s) =>
-                  s.id === n.id
-                    ? { ...s, x: bound(toModel(n.position).x), y: bound(toModel(n.position).y) }
-                    : s,
-                ),
-              })
-          }}
+          onNodeDragStop={(_, n, group) => moveGroup(group.length ? group : [n])}
           onConnect={(c) => connect(c)}
           connectionRadius={28}
           edgesReconnectable={!locked}
@@ -785,7 +859,61 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
           {customMenu(menu.target)}
         </div>
       )}
-      {!locked && target && !menu && !edit && <div className="fm-selection">{commands(target)}</div>}
+      {!locked && !menu && !edit && target && (
+        <div className="fm-selection">
+          {target.edge && (
+            <select
+              className="fm-path-picker"
+              aria-label={t('انتخاب اتصال', 'Choose connection')}
+              value={selected}
+              onChange={(e) => select(e.target.value)}
+            >
+              {flow.edges
+                .filter(
+                  (link) =>
+                    !candidates.length ||
+                    !candidates.includes(selected) ||
+                    candidates.includes(edgeKey(link)),
+                )
+                .map((link) => (
+                  <option key={edgeKey(link)} value={edgeKey(link)}>
+                    {find(link.from)?.node?.label} · {port[link.port]} → {find(link.to)?.node?.label} (
+                    {link.from} / {link.to})
+                  </option>
+                ))}
+            </select>
+          )}
+          {commands(target)}
+        </div>
+      )}
+      {!locked && !menu && !edit && selection.length > 1 && (
+        <div className="fm-selection">
+          <strong>
+            {selection.length} {t('انتخاب', 'selected')}
+          </strong>
+          {flow.edges.some((e) => selection.includes(edgeKey(e))) && (
+            <button
+              onClick={() =>
+                change({
+                  ...flow,
+                  edges: flow.edges.map((e) =>
+                    selection.includes(edgeKey(e)) ? { ...e, animated: !e.animated } : e,
+                  ),
+                })
+              }
+            >
+              {t('تغییر انیمیشن', 'Toggle animation')}
+            </button>
+          )}
+          <button className="danger" onClick={removeSelection}>
+            <Trash2 />
+            {t('حذف انتخاب‌ها', 'Delete selection')}
+          </button>
+          <IconButton title={t('لغو انتخاب', 'Deselect')} onClick={() => select('')}>
+            <X />
+          </IconButton>
+        </div>
+      )}
       <div className="fm-dock" dir="ltr">
         {!locked && (
           <>

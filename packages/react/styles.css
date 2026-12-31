@@ -610,6 +610,19 @@
   max-width: 96%;
   overflow: auto;
 }
+.fm-path-picker {
+  min-width: 130px;
+  max-width: min(265px, 32vw);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  padding: 6px;
+  background: var(--raised);
+  font-size: 12px;
+}
+.fm-selection strong {
+  font-size: 12px;
+  padding-inline: 10px;
+}
 .fm-selection button {
   padding: 7px 12px;
   font-size: 12px;
@@ -1228,7 +1241,20 @@
   .fm-dock i {
     margin-inline: 3px;
   }
-  .fm .fm-selection button {
+  .fm .fm-path-picker {
+    min-width: 130px;
+    max-width: min(265px, 32vw);
+    border: 1px solid var(--rule);
+    border-radius: 7px;
+    padding: 6px;
+    background: var(--raised);
+    font-size: 12px;
+  }
+  .fm-selection strong {
+    font-size: 12px;
+    padding-inline: 10px;
+  }
+  .fm-selection button {
     font-size: 11px;
     gap: 4px;
     padding: 6px;
@@ -1363,7 +1389,20 @@
   .fm .fm-selection {
     max-width: 97%;
   }
-  .fm .fm-selection button {
+  .fm .fm-path-picker {
+    min-width: 130px;
+    max-width: min(265px, 32vw);
+    border: 1px solid var(--rule);
+    border-radius: 7px;
+    padding: 6px;
+    background: var(--raised);
+    font-size: 12px;
+  }
+  .fm-selection strong {
+    font-size: 12px;
+    padding-inline: 10px;
+  }
+  .fm-selection button {
     flex-shrink: 0;
   }
   .fm .fm-dock {
