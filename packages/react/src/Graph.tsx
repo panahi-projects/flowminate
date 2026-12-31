@@ -8,6 +8,7 @@ import {
   Handle,
   Position,
   useNodesState,
+  useUpdateNodeInternals,
   useReactFlow,
   useViewport,
   MarkerType,
@@ -75,6 +76,8 @@ function branchColor(p: Link['port']) {
 function Card({ data: { step: n, menu, vertical, hint, active, done } }: NodeProps<CanvasNode>) {
   const { t, rtl, meta, lang, num } = useUI()
   const { title, Icon, color, spec } = meta(n.kind, n.kind === 'action' ? n.action : undefined)
+  const updateHandles = useUpdateNodeInternals()
+  useEffect(() => updateHandles(n.id), [n.id, n.kind, rtl, vertical, updateHandles])
   const outputs = visualPorts(n)
   const terminal = outputs.length === 0
   return (
