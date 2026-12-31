@@ -195,7 +195,7 @@ class FlowController {
   }
 
   @Post('runs')
-  @route('submit', 'Submit a quote', 'run', 'submit')
+  @route('submit', 'Start a published workflow', 'run', 'submit')
   submit(@Actor() actor: Principal, @Body() body: unknown) {
     const { version, requestId, answers, processId } = parse(submissionInput, body)
     return this.config.store.submit(actor, version, requestId, answers, processId)
@@ -203,7 +203,7 @@ class FlowController {
 
   @Post('runs/:id/review')
   @ApiParam({ name: 'id', type: String, format: 'uuid' })
-  @route('review', 'Complete a pending review', 'run', 'review')
+  @route('review', 'Complete a pending approval or task', 'run', 'review')
   review(@Actor() actor: Principal, @Param('id') id: string, @Body() body: unknown) {
     const { stepId, decision, answers } = parse(decisionInput, body)
     return this.config.store.review(actor, parse(runId, id), stepId, decision, answers)

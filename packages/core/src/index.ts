@@ -287,8 +287,17 @@ export function checkFlow(input: unknown): Flow {
     if (outgoing.length !== ports[node.kind].length) throw new FlowError('graph', key)
     for (const port of ports[node.kind]) {
       const edge = outgoing.find((e) => e.port === port)
-      if (!edge || (port === 'reject' && nodes.get(edge.to)?.kind !== 'reject'))
-        throw new FlowError('graph', key)
+      if (!edge) throw new FlowError('graph', key)
+      if (port === 'reject') {
+        let target = nodes.get(edge.to)
+        const path = new Set<string>()
+        while (target && (target.kind === 'task' || target.kind === 'action') && !path.has(target.id)) {
+          const source = target.id
+          path.add(source)
+          target = nodes.get(flow.edges.find((e) => e.from === source && e.port === 'next')?.to ?? '')
+        }
+        if (target?.kind !== 'reject') throw new FlowError('graph', key)
+      }
       visit(edge.to)
     }
     visiting.delete(key)
