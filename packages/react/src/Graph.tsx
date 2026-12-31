@@ -263,14 +263,19 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
   const toModel = (p: Point) => (transpose ? { x: p.y / 0.64, y: p.x } : { x: p.x * direction, y: p.y })
   const fitParams = portrait ? { ...options, padding: { x: 14, top: 16, bottom: frames ? 16 : 68 } } : options
   const fit = useCallback(() => {
-    requestAnimationFrame(() => void fitView({ ...fitParams, duration: shortMotion() }))
+    requestAnimationFrame(() => {
+      if (ref.current) void fitView({ ...fitParams, duration: shortMotion() })
+    })
   }, [fitView, portrait, legacy, rtl, !!frames])
   useEffect(() => {
+    const canvas = ref.current
+    if (!canvas) return
     const observer = new ResizeObserver(() => {
-      narrow(ref.current!.clientWidth < 620)
+      if (ref.current !== canvas) return
+      narrow(canvas.clientWidth < 620)
       fit()
     })
-    observer.observe(ref.current!)
+    observer.observe(canvas)
     return () => observer.disconnect()
   }, [fit, rtl])
   const context = useCallback(
