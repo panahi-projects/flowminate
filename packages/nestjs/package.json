@@ -1,6 +1,16 @@
 {
   "name": "@flowminate/nestjs",
   "type": "module",
+  "description": "NestJS endpoints for Flowminate workflows",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/panahi-projects/flowminate.git",
+    "directory": "packages/nestjs"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "version": "0.1.0",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

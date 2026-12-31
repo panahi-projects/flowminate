@@ -1,6 +1,16 @@
 {
   "name": "@flowminate/postgres",
   "type": "module",
+  "description": "PostgreSQL storage and ordered API delivery for Flowminate",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/panahi-projects/flowminate.git",
+    "directory": "packages/postgres"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "version": "0.1.0",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

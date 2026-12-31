@@ -1,6 +1,16 @@
 {
   "name": "@flowminate/react",
   "type": "module",
+  "description": "Embeddable React workflow designer, forms and simulator",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/panahi-projects/flowminate.git",
+    "directory": "packages/react"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "exports": {
     ".": "./dist/index.js",
     "./forms": "./dist/Forms.js",

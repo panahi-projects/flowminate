@@ -1,0 +1,60 @@
+name: Publish npm package
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Workspace to package
+        required: true
+        type: choice
+        options: [core, postgres, nestjs, react]
+      publish:
+        description: Publish to npm using trusted publishing
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: npm-${{ inputs.package }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PACKAGE: ${{ inputs.package }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm pack --workspace="@flowminate/$PACKAGE"
+      - run: npm publish ./flowminate-*.tgz --access public --dry-run
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ inputs.package }}
+          path: flowminate-*.tgz
+          if-no-files-found: error
+  publish:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: verify
+    environment: npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-${{ inputs.package }}
+      - run: npm publish ./flowminate-*.tgz --access public --provenance --ignore-scripts
