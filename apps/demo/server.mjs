@@ -8,7 +8,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger'
 import { FlowModule } from '@flowminate/nestjs'
 import { database } from './database.mjs'
 import { sample } from './sample.mjs'
-import { workflows, demoActions } from './crm.mjs'
+import { workflows, demoActions, demoApis } from './crm.mjs'
 
 process.umask(0o077)
 const port = Number(process.env.PORT ?? 3000)
@@ -31,7 +31,7 @@ async function close() {
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => close().then(() => process.exit(0)))
 
 try {
-  db = await database(resolve(process.env.FLOWMINATE_DATA_DIR ?? '.flowminate'), demoActions)
+  db = await database(resolve(process.env.FLOWMINATE_DATA_DIR ?? '.flowminate'), demoActions, demoApis)
   front = next({ dev, hostname, port, webpack: true })
   api = await NestFactory.create(
     FlowModule.register({

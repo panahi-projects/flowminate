@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { createServer } from 'node:net'
 import EmbeddedPostgres from 'embedded-postgres'
 import pg from 'pg'
-import { draftMigration, migration, studioMigration, PostgresStore } from '@flowminate/postgres'
+import { apiMigration, draftMigration, migration, studioMigration, PostgresStore } from '@flowminate/postgres'
 
 async function availablePort() {
   const socket = createServer()
@@ -27,7 +27,7 @@ function hasLivePostmaster(databaseDir) {
   }
 }
 
-export async function database(dir, actions = {}) {
+export async function database(dir, actions = {}, apis = {}) {
   const databaseDir = join(dir, 'pg')
   const inUse = () =>
     new Error(
@@ -94,10 +94,18 @@ export async function database(dir, actions = {}) {
     }
     if (!(await admin.query("SELECT to_regclass('flowminate.drafts') AS drafts")).rows[0].drafts)
       await admin.query(draftMigration)
+    if (
+      !(
+        await admin.query(
+          "SELECT 1 FROM information_schema.columns WHERE table_schema='flowminate' AND table_name='deliveries' AND column_name='api'",
+        )
+      ).rowCount
+    )
+      await admin.query(apiMigration)
     await admin.query('GRANT SELECT,INSERT,UPDATE,DELETE ON flowminate.drafts TO flowminate_app')
     await admin.query(`GRANT SELECT,INSERT ON flowminate.processes,flowminate.deliveries TO flowminate_app;
       GRANT UPDATE (archived) ON flowminate.processes TO flowminate_app;
-      GRANT UPDATE (state) ON flowminate.deliveries TO flowminate_app;`)
+      GRANT UPDATE (state,output,config) ON flowminate.deliveries TO flowminate_app;`)
     await admin.query('COMMIT')
   } catch (error) {
     await admin.end()
@@ -114,7 +122,7 @@ export async function database(dir, actions = {}) {
   })
   pool.on('error', () => console.error('An idle database connection was lost.'))
   return {
-    store: new PostgresStore(pool, actions),
+    store: new PostgresStore(pool, actions, apis),
     pool,
     async close() {
       await pool.end()

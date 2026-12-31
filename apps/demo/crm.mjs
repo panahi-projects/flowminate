@@ -92,6 +92,21 @@ export const workflows = {
     ],
   },
 }
+export const demoApis = {
+  lookupCustomer: {
+    inputs: ['name'],
+    outputs: ['customerId'],
+    simulated: true,
+    execute: async ({ inputs }) => ({ customerId: 'demo-' + inputs.name }),
+  },
+  crm: {
+    paths: ['leads/create', 'contacts/update'],
+    inputs: ['customerId'],
+    outputs: ['receipt'],
+    simulated: true,
+    execute: async ({ inputs, path }) => ({ receipt: path + '/' + inputs.customerId }),
+  },
+}
 const simulated = { keys: ['message'], execute: async () => 'simulated' }
 export const demoActions = {
   telegram: simulated,

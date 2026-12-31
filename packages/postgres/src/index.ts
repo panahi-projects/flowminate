@@ -1,8 +1,10 @@
+import { apiMigration, operationFor, callApi, resolveInputs, type ServerApis } from './api.js'
+export * from './api.js'
 import { draftInput, type DraftInput } from '@flowminate/core'
 import { draftMigration } from './drafts.js'
 export { draftMigration }
 import { randomUUID } from 'node:crypto'
-import { isStart, interpolate, type Answers, type Summary, type WorkItem } from '@flowminate/core'
+import { isStart, type Answers, type Summary, type WorkItem } from '@flowminate/core'
 import { accepts, type ServerActions } from './actions.js'
 import { studioMigration } from './studio.js'
 export * from './actions.js'
@@ -50,7 +52,8 @@ CREATE POLICY by_tenant ON flowminate.${table}
   )
   .join('\n')}
 ${studioMigration}
-${draftMigration}`
+${draftMigration}
+${apiMigration}`
 
 const readRun = `SELECT r.id,r.version,r.step_id AS "stepId",r.status,r.quote,
   r.updated_at AS "updatedAt", p.id AS "projectId",v.flow
@@ -69,6 +72,7 @@ export class PostgresStore implements Store {
   constructor(
     private pool: Pool,
     private actions: ServerActions = {},
+    private apis: ServerApis = {},
   ) {}
 
   private async within<T>(actor: Principal, work: (db: PoolClient) => Promise<T>) {
@@ -190,12 +194,18 @@ export class PostgresStore implements Store {
   ) {
     return this.within(actor, async (db) => {
       const flow = checkFlow(input)
-      for (const node of flow.nodes)
+      for (const node of flow.nodes) {
+        if (node.api) operationFor(this.apis, node.api)
+        if (node.kind === 'action' && node.action === 'api') {
+          if (!node.api || Object.keys(node.config).length) throw new FlowError('invalid', node.id)
+          continue
+        }
         if (
           node.kind === 'action' &&
           (!Object.hasOwn(this.actions, node.action) || !accepts(this.actions[node.action], node))
         )
           throw new FlowError('invalid', node.id)
+      }
       await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['flowminate:' + actor.tenant])
       if (await this.lock(db, actor.tenant, processId)) throw new FlowError('conflict')
       if (((await this.latest(db, actor.tenant, processId))?.version ?? 0) !== expected)
@@ -251,13 +261,14 @@ export class PostgresStore implements Store {
   ) {
     for (const nodeId of path) {
       const node = flow.nodes.find((n) => n.id === nodeId)
-      if (node?.kind !== 'action') continue
-      const config = Object.fromEntries(
-        Object.entries(node.config).map(([k, v]) => [k, interpolate(v, data)]),
-      )
+      if (!node) continue
+      const action = node.kind === 'action' ? node.action : 'api'
+      if (action === 'api' && !node.api) continue
+      if (nodeId === path[0] && !isStart(node)) continue
+      const config = node.kind === 'action' ? node.config : {}
       await db.query(
-        'INSERT INTO flowminate.deliveries(tenant,run_id,node_id,action,data,config) VALUES ($1,$2,$3,$4,$5,$6)',
-        [actor.tenant, runId, node.id, node.action, data, config],
+        'INSERT INTO flowminate.deliveries(tenant,run_id,node_id,action,data,config,api) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+        [actor.tenant, runId, node.id, action, data, config, node.api ?? null],
       )
     }
   }
@@ -272,8 +283,9 @@ export class PostgresStore implements Store {
           (
             await db.query(
               `
-        WITH item AS (SELECT tenant,run_id,node_id FROM flowminate.deliveries WHERE tenant=$1 AND state='queued'
-          ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+        WITH item AS (SELECT tenant,run_id,node_id FROM flowminate.deliveries q WHERE tenant=$1 AND state='queued'
+          AND NOT EXISTS(SELECT 1 FROM flowminate.deliveries prior WHERE prior.tenant=q.tenant AND prior.run_id=q.run_id AND prior.sequence_no<q.sequence_no AND prior.state IN ('queued','processing'))
+          ORDER BY sequence_no LIMIT 1 FOR UPDATE SKIP LOCKED)
         UPDATE flowminate.deliveries d SET state='processing' FROM item i
           WHERE (d.tenant,d.run_id,d.node_id)=(i.tenant,i.run_id,i.node_id) RETURNING d.*`,
               [actor.tenant],
@@ -281,27 +293,49 @@ export class PostgresStore implements Store {
           ).rows[0],
       )
       if (!item) break
-      const { run_id: runId, node_id: nodeId, config, data, action } = item
+      const { run_id: runId, node_id: nodeId, data, action, api } = item
+      const deliveryId = runId + ':' + nodeId
       let state = 'failed'
+      let output: Answers | null = null
+      let config = item.config
       try {
-        const handler = this.actions[action]
-        if (Object.hasOwn(this.actions, action) && handler)
+        if (api || JSON.stringify(config).includes('{{')) {
+          const prior = await this.within(actor, (db) =>
+            db.query(
+              'SELECT node_id,output FROM flowminate.deliveries WHERE tenant=$1 AND run_id=$2 AND output IS NOT NULL AND sequence_no<$3',
+              [actor.tenant, runId, item.sequence_no],
+            ),
+          )
+          for (const row of prior.rows)
+            for (const [key, value] of Object.entries(row.output)) data[row.node_id + '.' + key] = value
+        }
+        if (api) {
+          const result = await callApi(this.apis, api, actor, deliveryId + ':api', data)
+          output = result.output
+          state = result.state
+          for (const [key, value] of Object.entries(output)) data[nodeId + '.' + key] = value
+        }
+        if (action !== 'api') {
+          const handler = this.actions[action]
+          if (!Object.hasOwn(this.actions, action) || !handler) throw new FlowError('invalid')
+          config = resolveInputs(config, data)
           state = await handler.execute({
             actor,
             runId,
             nodeId,
             config,
             data,
-            deliveryId: runId + ':' + nodeId,
+            deliveryId,
           })
+        }
       } catch {
         state = 'failed'
       }
       await this.within(actor, (db) =>
         db.query(
-          `UPDATE flowminate.deliveries SET state=$4
+          `UPDATE flowminate.deliveries SET state=$4,output=$5,config=$6
         WHERE tenant=$1 AND run_id=$2 AND node_id=$3`,
-          [actor.tenant, runId, nodeId, state],
+          [actor.tenant, runId, nodeId, state, output, config],
         ),
       )
       processed++
@@ -382,7 +416,7 @@ export class PostgresStore implements Store {
         [actor.tenant, rows.map((r) => r.version)],
       )
       const events = await db.query(
-        `SELECT run_id,node_id AS "nodeId",action,state,coalesce(config->>'message','') message FROM flowminate.deliveries WHERE tenant=$1 AND run_id=ANY($2::uuid[]) ORDER BY created_at`,
+        `SELECT run_id,node_id AS "nodeId",action,state,output,coalesce(config->>'message','') message FROM flowminate.deliveries WHERE tenant=$1 AND run_id=ANY($2::uuid[]) ORDER BY created_at`,
         [actor.tenant, ids],
       )
       const deliveries = new Map<string, WorkItem['deliveries']>()

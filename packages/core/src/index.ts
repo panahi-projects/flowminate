@@ -32,7 +32,26 @@ const fields = z.array(field).min(1).max(24)
 const id = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/)
 export const processKey = id
 const form = { fields, columns: z.int().min(1).max(48).optional() }
+const apiCall = z.strictObject({
+  operation: id,
+  path: z
+    .string()
+    .max(160)
+    .regex(/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/)
+    .optional(),
+  inputs: z
+    .record(
+      id.refine(
+        (k) =>
+          !(k in Object.prototype) && !/(token|password|secret|apiKey|credential|authorization)/i.test(k),
+      ),
+      z.string().max(1000),
+    )
+    .refine((inputs) => Object.keys(inputs).length <= 20),
+})
+export type ApiCall = z.infer<typeof apiCall>
 const base = {
+  api: apiCall.optional(),
   id,
   label: z.string().trim().min(1).max(72),
   x: z.number().min(-5000).max(5000),
@@ -157,6 +176,7 @@ const delivery = z.object({
   action: id,
   state: z.enum(['queued', 'processing', 'delivered', 'simulated', 'failed']),
   message: z.string(),
+  output: z.record(z.string(), z.string()).nullable().optional(),
 })
 export const schemas = {
   draftInput,
@@ -407,7 +427,7 @@ export function conditionMatches(n: Extract<Step, { kind: 'condition' }>, answer
 }
 export function interpolate(text: string, data: Answers) {
   return text
-    .replace(/\{\{([\w-]+)\}\}/g, (_, k: string) => (Object.hasOwn(data, k) ? data[k]! : ''))
+    .replace(/\{\{([\w-]+(?:\.[\w-]+)?)\}\}/g, (_, k: string) => (Object.hasOwn(data, k) ? data[k]! : ''))
     .slice(0, 4000)
 }
 export function advance(flow: Flow, quote: Answers, from: string, port: Link['port']) {
