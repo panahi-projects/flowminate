@@ -39,6 +39,7 @@ import {
 import { isStart, ports, type Flow, type Link, type Step } from '@flowminate/core'
 import { useUI, tone, IconButton, type ContextTarget } from './shared.js'
 import { Properties, canLink, edgeKey, operators, validateDraft, type Target } from './Properties.js'
+import { apiDefaults } from './ApiSettings.js'
 import type { Frame } from './Simulation.js'
 
 type Point = { x: number; y: number }
@@ -79,7 +80,7 @@ function Card({ data: { step: n, menu, vertical, hint, active, done } }: NodePro
   return (
     <div
       dir={rtl ? 'rtl' : 'ltr'}
-      style={tone(color)}
+      style={tone(n.custom?.color ?? color)}
       className={[
         'fm-card',
         n.kind,
@@ -129,7 +130,7 @@ function Card({ data: { step: n, menu, vertical, hint, active, done } }: NodePro
               <Icon size={22} />
             </span>
             <div className="fm-card-title">
-              <span>{title}</span>
+              <span>{n.custom?.type ?? title}</span>
               <strong title={n.label}>{n.label}</strong>
             </div>
             {done ? (
@@ -185,7 +186,9 @@ function Card({ data: { step: n, menu, vertical, hint, active, done } }: NodePro
                     ) : (
                       <>
                         <ArrowUpRight size={15} />
-                        <span>{n.config.message ?? Object.values(n.config)[0] ?? n.action}</span>
+                        <span>
+                          {n.config.message ?? Object.values(n.config)[0] ?? n.api?.operation ?? n.action}
+                        </span>
                       </>
                     )}
                   </>
@@ -279,7 +282,7 @@ export function arrange(flow: Flow) {
 const bound = (x: number) => Math.max(-5000, Math.min(5000, Math.round(x)))
 type Menu = Point & { target?: Target }
 function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, locked }: Props) {
-  const { rtl, t, meta, registry, port, lang, menuActions, error } = useUI()
+  const { rtl, t, meta, registry, port, lang, menuActions, error, apis } = useUI()
   const { fitView, screenToFlowPosition, zoomIn, zoomOut } = useReactFlow()
   const [pan, hand] = useState(false)
   const [map, showMap] = useState(true)
@@ -570,6 +573,25 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
         default:
           node = { ...base, kind }
       }
+    if (action === 'customForm' || action === 'customApi') {
+      const custom = { type: t('سفارشی', 'Custom'), color: '#a58bff' }
+      node = { ...node, custom, label: t('گره سفارشی', 'Custom node') }
+      if (action === 'customApi' && apis[0])
+        node = {
+          ...base,
+          custom,
+          label: t('عملیات سفارشی', 'Custom operation'),
+          kind: 'action',
+          action: 'api',
+          config: {},
+          api: apiDefaults(apis[0]),
+        }
+      stage({ ...flow, nodes: [...flow.nodes, node] })
+      inspect({ node })
+      show(false)
+      place(undefined)
+      return
+    }
     let next = { ...flow, nodes: [...flow.nodes, node] }
     if (split) {
       next = arrange({
@@ -795,6 +817,16 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
               onChange={(e) => query(e.target.value)}
             />
           </label>
+          <button onClick={() => add('task', 'customForm', pending)}>
+            <Plus />
+            {t('گره سفارشی با فرم', 'Custom form node')}
+          </button>
+          {apis.length > 0 && (
+            <button onClick={() => add('task', 'customApi', pending)}>
+              <Plus />
+              {t('گره سفارشی API', 'Custom API node')}
+            </button>
+          )}
           {palette.map(({ kind, action }) => {
             const { Icon, color, title } = meta(kind, action)
             if (!(title + ' ' + (action ?? kind)).toLowerCase().includes(search.toLowerCase())) return null
@@ -970,7 +1002,7 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
       {edit && !locked && (
         <Properties
           key={edit.node?.id ?? 'edge'}
-          inserted={!!pendingFlow}
+          inserted={!!pendingFlow && !edit.node?.custom}
           flow={pendingFlow ?? flow}
           target={edit}
           save={(next) => {

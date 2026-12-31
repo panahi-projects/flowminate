@@ -51,6 +51,9 @@ const apiCall = z.strictObject({
 })
 export type ApiCall = z.infer<typeof apiCall>
 const base = {
+  custom: z
+    .strictObject({ type: z.string().trim().min(1).max(50), color: z.string().regex(/^#[0-9a-fA-F]{6}$/) })
+    .optional(),
   api: apiCall.optional(),
   id,
   label: z.string().trim().min(1).max(72),

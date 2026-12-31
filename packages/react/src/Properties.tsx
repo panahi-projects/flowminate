@@ -151,6 +151,24 @@ export function Properties({
                   onChange={(e) => set({ ...node, label: e.target.value })}
                 />
               </Field>
+              {node.custom && (
+                <div className="fm-row">
+                  <Field label={t('نوع سفارشی', 'Custom type')}>
+                    <input
+                      maxLength={50}
+                      value={node.custom.type}
+                      onChange={(e) => set({ ...node, custom: { ...node.custom!, type: e.target.value } })}
+                    />
+                  </Field>
+                  <Field label={t('رنگ گره', 'Node color')}>
+                    <input
+                      type="color"
+                      value={node.custom.color}
+                      onChange={(e) => set({ ...node, custom: { ...node.custom!, color: e.target.value } })}
+                    />
+                  </Field>
+                </div>
+              )}
               {node.kind === 'decision' && (
                 <Field label={t('سقف مبلغ به دلار', 'Amount limit in USD')}>
                   <input
