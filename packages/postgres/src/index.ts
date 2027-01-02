@@ -356,7 +356,7 @@ export class PostgresStore implements Store {
         await db.query(
           `UPDATE flowminate.deliveries SET state=$4,output=$5,config=$6
         WHERE tenant=$1 AND run_id=$2 AND node_id=$3`,
-          [actor.tenant, runId, nodeId, state, state === 'failed' ? null : output, config],
+          [actor.tenant, runId, nodeId, state, output, config],
         )
         const row = (await db.query<Row>(
           readRun + " AND r.id=$2 AND r.step_id=$3 AND r.status='processing' FOR UPDATE OF r",
