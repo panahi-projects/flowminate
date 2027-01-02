@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import type { FormDataCollectionType } from 'react-forminate'
+import type { FormDataCollectionType, CustomProviderType } from 'react-forminate'
 import { FormRenderer } from 'react-forminate-builder'
 import { validateAnswers, validateDecision, type FormStep, type Answers } from '@flowminate/core'
 import { useUI } from './shared.js'
@@ -31,14 +31,20 @@ export function Entry({
   node,
   submit,
   label,
+  initialChoice = 'approve',
+  provider,
+  onInvalid,
 }: {
   node: FormStep
+  initialChoice?: 'approve' | 'reject'
+  provider?: CustomProviderType
+  onInvalid?: () => void
   submit: (answers: Answers, choice: 'approve' | 'reject') => Promise<void> | void
   label: string
 }) {
   const [failure, set] = useState('')
   const [busy, lock] = useState(false)
-  const [choice, choose] = useState<'approve' | 'reject'>('approve')
+  const [choice, choose] = useState(initialChoice)
   const { t, error, port, lang } = useUI()
   const schema = schemaFor(node)
   return (
@@ -55,6 +61,7 @@ export function Entry({
         </fieldset>
       )}
       <FormRenderer
+        customProvider={provider}
         locale={lang}
         formData={{
           ...schema,
@@ -67,7 +74,10 @@ export function Entry({
         allowedOrigins={[]}
         onSubmit={async (raw, valid) => {
           if (busy) return
-          if (!valid) return set(t('فیلدهای ضروری را تکمیل کنید.', 'Complete the required fields.'))
+          if (!valid) {
+            onInvalid?.()
+            return set(t('فیلدهای ضروری را تکمیل کنید.', 'Complete the required fields.'))
+          }
           set('')
           try {
             const answers =
@@ -75,6 +85,7 @@ export function Entry({
             lock(true)
             await submit(answers, choice)
           } catch (err) {
+            onInvalid?.()
             set(error(err))
           } finally {
             lock(false)

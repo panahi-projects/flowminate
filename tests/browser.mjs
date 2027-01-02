@@ -204,5 +204,78 @@ test('Studio edits and restores private workflows in an isolated demo', { timeou
     await click('Canvas')
   }
   await settle()
+  await nodes.nth(3).locator('strong').dblclick()
+  await dialog.getByLabel('On error').selectOption('lost')
+  await click('Save changes')
+  await click('Code')
+  const routed = JSON.parse(await editor.inputValue())
+  assert.ok(routed.edges.some((e) => e.port === 'error' && e.from === 'remind' && e.to === 'lost'))
+  routed.nodes.push({
+    id: 'check',
+    label: 'Verify details',
+    x: 900,
+    y: 480,
+    kind: 'task',
+    fields: ['email', 'url', 'radio', 'checkbox', 'select'].map((type) => ({
+      fieldId: type,
+      label: type,
+      type,
+      required: true,
+      ...(['radio', 'select'].includes(type)
+        ? { options: [{ label: 'No', value: 'no', disabled: true }, 'Yes'] }
+        : {}),
+    })),
+  })
+  routed.edges.find((e) => e.from === 'remind' && e.port === 'next').to = 'check'
+  routed.edges.push({ from: 'check', port: 'next', to: 'wait' })
+  await editor.fill(JSON.stringify(routed))
+  const requests = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST') requests.push(request.url())
+  })
+  await page.evaluate(() => {
+    window.simulated = []
+    document.addEventListener(
+      'submit',
+      (event) => {
+        if (!event.target.closest('.fm-simulation')) return
+        window.simulated.push(
+          [...event.target.querySelectorAll('input, textarea, select')].map((el) =>
+            ['radio', 'checkbox'].includes(el.type) ? el.checked : el.value,
+          ),
+        )
+      },
+      true,
+    )
+  })
+  await click('Simulate')
+  const panel = page.locator('.fm-simulation')
+  await panel.getByText('Path 1 / 4').waitFor()
+  await click('Pause')
+  await panel.getByLabel('Speed').selectOption('4')
+  await click('Resume')
+  await panel.getByText('Simulated failure', { exact: false }).waitFor({ timeout: 18000 })
+  await panel.getByText('Last path finished').waitFor()
+  await page.locator('.react-flow__node[data-id="remind"] .fm-failed').waitFor()
+  const submissions = await page.evaluate(() => window.simulated)
+  assert.equal(submissions.length, 7)
+  assert.ok(Number(submissions[0][2]) >= 70 && Number(submissions[4][2]) < 70)
+  assert.ok(submissions[1][0] && submissions[3][0], 'both approval forms received notes')
+  assert.ok(submissions[5].includes('demo@example.com') && submissions[5].includes(true))
+  assert.match(await panel.locator('.fm-json').innerText(), /"current": "lost"/)
+  assert.deepEqual(requests, [])
+  await click('Replay')
+  await panel.getByText('Path 1 / 4').waitFor()
+  await click('Pause')
+  await click('Next path')
+  await panel.getByText('Path 2 / 4').waitFor()
+  await click('Previous path')
+  await panel.getByLabel('Simulation mode').selectOption('manual')
+  await panel.locator('details input').nth(2).fill('54')
+  await click('Next step')
+  await panel.locator('.fm-trace button[aria-current="step"]').filter({ hasText: routed.nodes[1].label }).waitFor()
+  assert.match(await panel.locator('.fm-json').innerText(), /"branch": "no"/)
+  await button('Resume').waitFor()
+  await click('Canvas')
   assert.deepEqual(errors, [])
 })

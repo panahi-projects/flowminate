@@ -18,7 +18,7 @@ npm run dev
 Open [the local studio](http://127.0.0.1:3000) and select **English** in the navigation rail. The demo opens in Persian. Switching language changes the interface and direction while preserving your workflow's text.
 
 1. In **Flows**, open lead qualification. Double-click a node to change its settings. For a form, select a field and drag a side handle to change its width.
-2. In **Simulate**, set the lead score to 54, then to 85. Review the branch, the manager's decision and the data at each step. Simulation runs in the browser.
+2. Open **Simulate**. **All paths** plays each start-to-end route once, including approvals, rejections and configured error paths. Each form opens, fills and submits locally. Use **Custom path** to try a score of 54 or 85 and choose the manager's decision.
 3. Use **Ctrl+S** or **Cmd+S** to save a private draft. **Save → Save and publish** validates the graph and creates a version. Requests already in progress continue on their original versions.
 4. Use **Run** to submit a test record. Check **Inbox** for pending tasks and delivery results, or **Projects** for created projects. Outbound integrations in this demo are simulated.
 
@@ -36,6 +36,8 @@ The demo gives local visitors a shared demo identity with full workflow permissi
 | Reuse a workflow | Duplicate its published version in **Flows**. Archive it to stop new submissions and retain its history. |
 
 Drafts support incomplete graphs. Coordinates, endpoint sides, form grid spans and line styles travel with the definition. The canvas adapts its presentation to narrow screens and text direction. Publication requires one start, connected outputs, no cycles and a reachable success endpoint. The current limits are 80 nodes, 160 connections, 24 fields per form and a 1 MiB JSON import. Forms support text, textarea, number, email, telephone, URL, select, radio and checkbox fields. The portable schema stores supported field properties and grid dimensions. Nested groups, custom CSS and executable validators are outside that schema.
+
+Simulation generates inputs for each route. If it cannot find a matching sample, it marks the forced branch in the trace. Simulated failures exercise the recovery path without calling external services. Use **Previous path** and **Next path** to jump between scenarios.
 
 ## Embed in an application
 

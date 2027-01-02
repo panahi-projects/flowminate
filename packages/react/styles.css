@@ -975,6 +975,32 @@
   min-height: 0;
   min-width: 0;
 }
+.fm-sim-mode {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.fm-sim-mode .fm-input {
+  flex: 1;
+  min-width: 130px;
+}
+.fm-sim-mode bdi {
+  font-variant-numeric: tabular-nums;
+}
+.fm-simulation-form {
+  padding: 14px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--raised);
+}
+.fm-simulation-form strong {
+  display: block;
+  margin-bottom: 12px;
+}
+.fm-simulation .fm-simulation-form .fm-entry form {
+  padding: 0;
+}
 .fm-simulation details {
   border: 1px solid var(--rule);
   padding: 11px 14px;
@@ -1471,6 +1497,14 @@
 }
 .fm-card.done {
   border-color: var(--accent);
+}
+.fm-card.fm-failed {
+  --tone: #ed5261;
+  border-color: var(--tone);
+}
+.fm-failed .fm-check,
+.fm .fm-trace button svg.lucide-triangle-alert {
+  color: #ed5261;
 }
 .fm-light .react-flow__edge-text {
   filter: brightness(0.68);

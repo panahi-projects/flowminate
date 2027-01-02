@@ -26,6 +26,7 @@ import {
   Workflow,
   Ellipsis,
   Check,
+  AlertTriangle,
   Pencil,
   Copy,
   Trash2,
@@ -51,6 +52,7 @@ type CanvasNode = Node<
     hint?: string
     active?: boolean
     done?: boolean
+    failed?: boolean
     menu: (e: MouseEvent, step: Step) => void
   },
   'step'
@@ -74,7 +76,7 @@ function branchColor(p: Link['port']) {
         ? '#e3a654'
         : '#35be9a'
 }
-function Card({ data: { step: n, menu, vertical, hint, active, done } }: NodeProps<CanvasNode>) {
+function Card({ data: { step: n, menu, vertical, hint, active, done, failed } }: NodeProps<CanvasNode>) {
   const { t, rtl, meta, lang, num, port } = useUI()
   const { title, Icon, color, spec } = meta(n.kind, n.kind === 'action' ? n.action : undefined)
   const updateHandles = useUpdateNodeInternals()
@@ -90,6 +92,7 @@ function Card({ data: { step: n, menu, vertical, hint, active, done } }: NodePro
         n.kind,
         terminal ? 'terminal' : '',
         active ? 'is-current' : done ? 'done' : '',
+        failed ? 'fm-failed' : '',
       ].join(' ')}
     >
       {!isStart(n) && (
@@ -137,7 +140,9 @@ function Card({ data: { step: n, menu, vertical, hint, active, done } }: NodePro
               <span>{n.custom?.type ?? title}</span>
               <strong title={n.label}>{n.label}</strong>
             </div>
-            {done ? (
+            {failed ? (
+              <AlertTriangle className="fm-check" size={17} aria-label={port.error} />
+            ) : done ? (
               <Check className="fm-check" size={17} />
             ) : (
               <IconButton
@@ -422,6 +427,7 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
           vertical,
           active: frames?.[index]?.node === n.id,
           done: frames?.slice(0, index).some((f) => f.node === n.id),
+          failed: frames?.slice(0, index + 1).some((f) => f.node === n.id && f.changes.status === 'failed'),
           menu: (e, node) => context(e, { node }),
           hint:
             n.kind === 'condition'
@@ -446,7 +452,7 @@ function Canvas({ flow, change, library, show, frames, index = 0, fail, rename, 
           active = frames?.[index]?.via === id,
           chosen = selection.includes(id) || id === hovered
         const played = frames?.slice(0, index).some((f) => f.via === id)
-        const stroke = active || chosen || played ? 'var(--accent)' : branchColor(e.port)
+        const stroke = chosen || ((active || played) && e.port !== 'error') ? 'var(--accent)' : branchColor(e.port)
         return {
           id,
           source: e.from,
