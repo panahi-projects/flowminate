@@ -10,10 +10,14 @@ import { studioMigration } from './studio.js'
 export * from './actions.js'
 export { studioMigration } from './studio.js'
 import type { Pool, PoolClient } from 'pg'
-import { advance, checkFlow, FlowError, validateAnswers, validateDecision } from '@flowminate/core'
+import { advance, enterStep, checkFlow, FlowError, validateAnswers, validateDecision } from '@flowminate/core'
 import type { Flow, Principal, Store, Submission, Version } from '@flowminate/core'
 
 const tables = ['versions', 'runs', 'reviews', 'projects'] as const
+export const routingMigration = `
+ALTER TABLE flowminate.runs DROP CONSTRAINT runs_status_check,
+  ADD CONSTRAINT runs_routing_status_check CHECK(status IN ('pending','created','rejected','completed','processing'));`
+
 export const migration = `
 CREATE SCHEMA flowminate;
 CREATE TABLE flowminate.versions (
@@ -53,7 +57,8 @@ CREATE POLICY by_tenant ON flowminate.${table}
   .join('\n')}
 ${studioMigration}
 ${draftMigration}
-${apiMigration}`
+${apiMigration}
+${routingMigration}`
 
 const readRun = `SELECT r.id,r.version,r.step_id AS "stepId",r.status,r.quote,
   r.updated_at AS "updatedAt", p.id AS "projectId",v.flow
@@ -264,13 +269,28 @@ export class PostgresStore implements Store {
       if (!node) continue
       const action = node.kind === 'action' ? node.action : 'api'
       if (action === 'api' && !node.api) continue
-      if (nodeId === path[0] && !isStart(node)) continue
       const config = node.kind === 'action' ? node.config : {}
       await db.query(
         'INSERT INTO flowminate.deliveries(tenant,run_id,node_id,action,data,config,api) VALUES ($1,$2,$3,$4,$5,$6,$7)',
         [actor.tenant, runId, node.id, action, data, config, node.api ?? null],
       )
     }
+  }
+
+  private async resume(
+    db: PoolClient,
+    actor: Principal,
+    row: Row,
+    next: ReturnType<typeof advance>,
+    data: Answers,
+  ) {
+    await this.enqueue(db, actor, row.id, row.flow, next.path.slice(1), data)
+    await db.query(
+      `UPDATE flowminate.runs SET step_id=$3,status=$4,updated_at=now()
+      WHERE tenant=$1 AND id=$2`,
+      [actor.tenant, row.id, next.stepId, next.status],
+    )
+    return this.finish(db, actor.tenant, row.id)
   }
 
   async dispatch(actor: Principal, limit = 20) {
@@ -293,7 +313,8 @@ export class PostgresStore implements Store {
           ).rows[0],
       )
       if (!item) break
-      const { run_id: runId, node_id: nodeId, data, action, api } = item
+      const { run_id: runId, node_id: nodeId, action, api } = item
+      const data = { ...item.data }
       const deliveryId = runId + ':' + nodeId
       let state = 'failed'
       let output: Answers | null = null
@@ -331,13 +352,23 @@ export class PostgresStore implements Store {
       } catch {
         state = 'failed'
       }
-      await this.within(actor, (db) =>
-        db.query(
+      await this.within(actor, async (db) => {
+        await db.query(
           `UPDATE flowminate.deliveries SET state=$4,output=$5,config=$6
         WHERE tenant=$1 AND run_id=$2 AND node_id=$3`,
-          [actor.tenant, runId, nodeId, state, output, config],
-        ),
-      )
+          [actor.tenant, runId, nodeId, state, state === 'failed' ? null : output, config],
+        )
+        const row = (await db.query<Row>(
+          readRun + " AND r.id=$2 AND r.step_id=$3 AND r.status='processing' FOR UPDATE OF r",
+          [actor.tenant, runId, nodeId],
+        )).rows[0]
+        if (!row) return
+        const node = row.flow.nodes.find((n) => n.id === nodeId)!
+        const next = state === 'failed'
+          ? advance(row.flow, row.quote, nodeId, 'error')
+          : enterStep(row.flow, row.quote, node, true)
+        await this.resume(db, actor, row, next, item.data)
+      })
       processed++
     }
     return processed
@@ -350,7 +381,7 @@ export class PostgresStore implements Store {
       if (!current || current.version !== version) throw new FlowError('conflict')
       const start = current.flow.nodes.find(isStart)!
       const quote = validateAnswers(start, answers)
-      const { status, stepId, path } = advance(current.flow, quote, start.id, 'next')
+      const { status, stepId, path } = enterStep(current.flow, quote, start)
       const saved = await db.query<{ id: string }>(
         `INSERT INTO flowminate.runs
         (tenant,id,version,step_id,status,submitted_by,quote,request_id)
@@ -390,18 +421,12 @@ export class PostgresStore implements Store {
         return result((await db.query<Row>(readRun + ' AND r.id=$2', [actor.tenant, id])).rows[0]!)
       }
       const next = advance(row.flow, row.quote, stepId, node.kind === 'task' ? 'next' : decision)
-      await this.enqueue(db, actor, id, row.flow, next.path, { ...values, ...row.quote })
       await db.query(
         `INSERT INTO flowminate.reviews (tenant,run_id,step_id,reviewer,decision,answers)
         VALUES ($1,$2,$3,$4,$5,$6)`,
         [actor.tenant, id, stepId, actor.user, decision, values],
       )
-      await db.query(
-        `UPDATE flowminate.runs SET step_id=$3,status=$4,updated_at=now()
-        WHERE tenant=$1 AND id=$2`,
-        [actor.tenant, id, next.stepId, next.status],
-      )
-      return this.finish(db, actor.tenant, id)
+      return this.resume(db, actor, row, next, { ...values, ...row.quote })
     })
   }
 

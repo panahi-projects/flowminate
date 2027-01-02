@@ -16,7 +16,7 @@ export function canLink(flow: Flow, edge: Link, old?: Link) {
     !!source &&
     edge.from !== edge.to &&
     flow.nodes.some((n) => n.id === edge.to && !isStart(n)) &&
-    (ports[source.kind] as readonly string[]).includes(edge.port) &&
+    (edge.port === 'error' || (ports[source.kind] as readonly string[]).includes(edge.port)) &&
     !flow.edges.some((e) => e !== old && edgeKey(edge) === edgeKey(e))
   )
 }
@@ -49,6 +49,8 @@ export function Properties({
 }) {
   const { t, port, meta, lang, error } = useUI()
   const [node, set] = useState(target.node)
+  const errorEdge = flow.edges.find((e) => e.from === target.node?.id && e.port === 'error')
+  const [fallback, route] = useState(errorEdge?.to ?? '')
   const [edge, wire] = useState(target.edge)
   const [tab, switchTab] = useState(inserted ? 1 : 0)
   const [failure, fail] = useState('')
@@ -73,7 +75,13 @@ export function Properties({
         const parsed = step.safeParse(value)
         if (!parsed.success)
           throw new Error(t('عنوان و تنظیمات گره را کامل کنید.', 'Check the name and settings.'))
-        save({ ...flow, nodes: flow.nodes.map((n) => (n.id === value!.id ? parsed.data : n)) })
+        const edges = flow.edges.filter((e) => e !== errorEdge)
+        if (fallback) edges.push({ ...errorEdge, from: value.id, port: 'error', to: fallback })
+        save({
+          ...flow,
+          edges: fallback === (errorEdge?.to ?? '') ? flow.edges : edges,
+          nodes: flow.nodes.map((n) => (n.id === value!.id ? parsed.data : n)),
+        })
       } else if (edge) {
         if (!canLink(flow, edge, target.edge))
           throw new Error(
@@ -88,7 +96,7 @@ export function Properties({
   }
   function cancel() {
     if (
-      (schema.current || JSON.stringify(node ?? edge) !== JSON.stringify(target.node ?? target.edge)) &&
+      (schema.current || fallback !== (errorEdge?.to ?? '') || JSON.stringify(node ?? edge) !== JSON.stringify(target.node ?? target.edge)) &&
       !confirm(t('ویرایش‌های این پنجره کنار گذاشته شوند؟', 'Discard changes in this dialog?'))
     )
       return
@@ -244,6 +252,18 @@ export function Properties({
                 </>
               )}
               <ApiSettings node={node} flow={flow} update={set} />
+              <Field label={port.error}>
+                <select value={fallback} onChange={(e) => route(e.target.value)}>
+                  <option value="">{t('بدون مسیر جایگزین', 'No fallback')}</option>
+                  {flow.nodes.filter((n) => n.id !== node.id && !isStart(n)).map((n) => (
+                    <option key={n.id} value={n.id}>{n.label}</option>
+                  ))}
+                </select>
+              </Field>
+              {fallback && <small className="fm-hint">
+                {t('در شبیه‌سازی، خطا آزمایش می‌شود. در اجرا، شکست عملیات یا API این مسیر را فعال می‌کند.',
+                  'Simulation tests a failure here. In live runs this path handles action or API failures.')}
+              </small>}
               <small className="fm-hint">
                 {t('شناسه', 'ID')} · <bdi>{node.id}</bdi>
               </small>
@@ -265,11 +285,10 @@ export function Properties({
                     value={edge.from}
                     onChange={(e) => {
                       const n = flow.nodes.find((n) => n.id === e.target.value)!
-                      wire({ ...edge, from: n.id, port: ports[n.kind][0]! })
+                      wire({ ...edge, from: n.id, port: edge.port === 'error' ? 'error' : ports[n.kind][0] ?? 'error' })
                     }}
                   >
                     {flow.nodes
-                      .filter((n) => ports[n.kind].length)
                       .map((n) => (
                         <option key={n.id} value={n.id}>
                           {n.label}
@@ -288,6 +307,7 @@ export function Properties({
                           {port[p]}
                         </option>
                       ))}
+                      <option value="error">{port.error}</option>
                     </select>
                   </Field>
                 )}

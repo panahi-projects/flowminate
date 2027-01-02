@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { createServer } from 'node:net'
 import EmbeddedPostgres from 'embedded-postgres'
 import pg from 'pg'
-import { apiMigration, draftMigration, migration, studioMigration, PostgresStore } from '@flowminate/postgres'
+import { apiMigration, draftMigration, migration, routingMigration, studioMigration, PostgresStore } from '@flowminate/postgres'
 
 async function availablePort() {
   const socket = createServer()
@@ -102,6 +102,10 @@ export async function database(dir, actions = {}, apis = {}) {
       ).rowCount
     )
       await admin.query(apiMigration)
+    const routing = await admin.query(
+      "SELECT 1 FROM pg_constraint WHERE conrelid='flowminate.runs'::regclass AND conname='runs_routing_status_check'",
+    )
+    if (!routing.rowCount) await admin.query(routingMigration)
     await admin.query('GRANT SELECT,INSERT,UPDATE,DELETE ON flowminate.drafts TO flowminate_app')
     await admin.query(`GRANT SELECT,INSERT ON flowminate.processes,flowminate.deliveries TO flowminate_app;
       GRANT UPDATE (archived) ON flowminate.processes TO flowminate_app;

@@ -115,7 +115,7 @@ const link = z.strictObject({
   sourceSide: side.optional(),
   targetSide: side.optional(),
   from: id,
-  port: z.enum(['next', 'above', 'otherwise', 'approve', 'reject', 'yes', 'no']),
+  port: z.enum(['next', 'above', 'otherwise', 'approve', 'reject', 'yes', 'no', 'error']),
   label: z.string().max(50).optional(),
   style: z.enum(['smoothstep', 'straight', 'default', 'step']).optional(),
   animated: z.boolean().optional(),
@@ -160,7 +160,7 @@ const saved = z.object({
   id: runId,
   version: revision,
   stepId: id,
-  status: z.enum(['pending', 'created', 'rejected', 'completed']),
+  status: z.enum(['pending', 'created', 'rejected', 'completed', 'processing']),
   quote: z.record(z.string(), z.string()),
   projectId: z.uuid().nullable(),
   updatedAt: z.iso.datetime(),
@@ -208,7 +208,7 @@ export function apiSchema(key: keyof typeof schemas) {
   return json
 }
 export type Answers = Record<string, string>
-export type Status = 'pending' | 'created' | 'rejected' | 'completed'
+export type Status = z.infer<typeof schemas.run>['status']
 export type Submission = {
   id: string
   version: number
@@ -328,27 +328,29 @@ export function checkFlow(input: unknown): Flow {
     if (seen.has(key)) return
     visiting.add(key)
     const outgoing = flow.edges.filter((e) => e.from === key)
-    if (outgoing.length !== ports[node.kind].length) throw new FlowError('graph', key)
-    for (const port of ports[node.kind]) {
-      const edge = outgoing.find((e) => e.port === port)
-      if (!edge) throw new FlowError('graph', key)
-      if (port === 'reject') {
-        let target = nodes.get(edge.to)
-        const path = new Set<string>()
-        while (target && (target.kind === 'task' || target.kind === 'action') && !path.has(target.id)) {
-          const source = target.id
-          path.add(source)
-          target = nodes.get(flow.edges.find((e) => e.from === source && e.port === 'next')?.to ?? '')
-        }
-        if (target?.kind !== 'reject') throw new FlowError('graph', key)
-      }
-      visit(edge.to)
-    }
+    const required = ports[node.kind]
+    const normal = outgoing.filter((e) => e.port !== 'error')
+    if (
+      outgoing.length - normal.length > 1 ||
+      normal.length !== required.length ||
+      required.some((port) => !normal.some((e) => e.port === port))
+    )
+      throw new FlowError('graph', key)
+    for (const edge of outgoing) visit(edge.to)
     visiting.delete(key)
     seen.add(key)
   }
   visit(starts[0]!.id)
   if (nodes.size !== seen.size || flow.edges.some((e) => !seen.has(e.from))) throw new FlowError('graph')
+  const rejected = new Set<string>()
+  function checkRejection(key: string) {
+    if (rejected.has(key)) return
+    const node = nodes.get(key)!
+    if (!['task', 'action', 'reject'].includes(node.kind)) throw new FlowError('graph', key)
+    rejected.add(key)
+    for (const edge of flow.edges) if (edge.from === key) checkRejection(edge.to)
+  }
+  for (const edge of flow.edges) if (edge.port === 'reject') checkRejection(edge.to)
   return flow
 }
 
@@ -433,35 +435,38 @@ export function interpolate(text: string, data: Answers) {
     .replace(/\{\{([\w-]+(?:\.[\w-]+)?)\}\}/g, (_, k: string) => (Object.hasOwn(data, k) ? data[k]! : ''))
     .slice(0, 4000)
 }
+export function branchFor(node: Extract<Step, { kind: 'condition' | 'decision' }>, input: Answers) {
+  if (node.kind === 'condition') return conditionMatches(node, input) ? 'yes' : 'no'
+  return cents(input.amount!) > node.thresholdCents ? 'above' : 'otherwise'
+}
+
 export function advance(flow: Flow, quote: Answers, from: string, port: Link['port']) {
-  const path = [from]
+  const edge = flow.edges.find((e) => e.from === from && e.port === port)
+  const target = flow.nodes.find((n) => n.id === edge?.to)
+  if (!target || isStart(target)) throw new FlowError('graph')
+  return enterStep(flow, quote, target, false, [from])
+}
+
+export function enterStep(flow: Flow, quote: Answers, first: Step, delivered = false, path: string[] = []) {
+  let node = first
   for (let i = 0; i < flow.nodes.length; i++) {
-    const edge = flow.edges.find((e) => e.from === from && e.port === port)
+    const stepId = node.id
+    path.push(stepId)
+    if (
+      !(delivered && i === 0) &&
+      (node.api || node.kind === 'action') &&
+      flow.edges.some((e) => e.from === stepId && e.port === 'error')
+    )
+      return { stepId, status: 'processing' as const, path }
+    if (node.kind === 'task' || node.kind === 'approval') return { stepId, status: 'pending' as const, path }
+    if (node.kind === 'end') return { stepId, status: 'completed' as const, path }
+    if (node.kind === 'project') return { stepId, status: 'created' as const, path }
+    if (node.kind === 'reject') return { stepId, status: 'rejected' as const, path }
+    const port = node.kind === 'condition' || node.kind === 'decision' ? branchFor(node, quote) : 'next'
+    const edge = flow.edges.find((e) => e.from === stepId && e.port === port)
     const next = flow.nodes.find((n) => n.id === edge?.to)
     if (!next || isStart(next)) throw new FlowError('graph')
-    path.push(next.id)
-    if (next.kind !== 'decision' && next.kind !== 'condition' && next.kind !== 'action') {
-      const status: Status =
-        next.kind === 'approval' || next.kind === 'task'
-          ? 'pending'
-          : next.kind === 'project'
-            ? 'created'
-            : next.kind === 'end'
-              ? 'completed'
-              : 'rejected'
-      return { stepId: next.id, status, path }
-    }
-    from = next.id
-    port =
-      next.kind === 'action'
-        ? 'next'
-        : next.kind === 'condition'
-          ? conditionMatches(next, quote)
-            ? 'yes'
-            : 'no'
-          : cents(quote.amount!) > next.thresholdCents
-            ? 'above'
-            : 'otherwise'
+    node = next
   }
   throw new FlowError('graph')
 }

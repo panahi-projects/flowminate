@@ -77,7 +77,7 @@ See [the demo client](apps/demo/app/page.tsx) for a custom CRM tag, a context me
 
 ### NestJS and PostgreSQL
 
-Use a dedicated migration role. For a new database apply the exported `migration` once. It includes all current tables. For older installations apply only the missing migrations, in order, from `studioMigration`, `draftMigration` and `apiMigration`. Back up the database first. Use a separate runtime role subject to row-level security. [The database bootstrap](apps/demo/database.mjs) shows the checks and grants.
+Use a dedicated migration role. For a new database apply the exported `migration` once. It includes all current tables. For older installations apply only the missing migrations, in order, from `studioMigration`, `draftMigration`, `apiMigration` and `routingMigration`. Back up the database first. Use a separate runtime role subject to row-level security. [The database bootstrap](apps/demo/database.mjs) shows the checks and grants.
 
 Register `FlowModule.register({ store, authenticate, defaultLocale: 'en' })`. Resolve `{ tenant, user, permissions }` from the authenticated session, returning `null` for anonymous requests. The demo serves [OpenAPI JSON](http://127.0.0.1:3000/openapi.json) after a visit to the studio.
 
@@ -117,7 +117,7 @@ const store = new PostgresStore(pool, actions, {
 
 Provide matching `apis` metadata to React. The [demo operations](apps/demo/crm.mjs) use local mock data. Register custom actions with an exact list of public configuration keys and an `execute` handler. For Telegram and Bale, `botAction(provider, credentials)` accepts a tenant-specific resolver returning `{ token, chatId }`. Keep secrets in the host.
 
-Run `store.dispatch(workerPrincipal)` periodically for each tenant with the `dispatch` permission. Jobs execute in run order. Responses feed downstream API inputs and action templates. Workflow conditions currently evaluate intake fields. Delivery status is independent of workflow status. A failed or interrupted delivery needs review before a retry. Use the delivery ID for idempotency.
+Run `store.dispatch(workerPrincipal)` periodically for each tenant with the `dispatch` permission. Jobs execute in run order. Responses feed downstream API inputs and action templates. Workflow conditions currently evaluate intake fields. Choose **On error** in a node's settings or connect its red output to a recovery step. Each node supports one optional `error` port. An action or API with that port holds the run in `processing` until dispatch succeeds or follows the error path. This includes APIs attached to forms on entry. Unconnected deliveries keep their independent status. Invalid form input stays on the form for correction. A failed or interrupted delivery needs review before a retry. Use the delivery ID for idempotency.
 
 ## Verify and release
 

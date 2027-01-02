@@ -65,6 +65,7 @@ function visualPorts(node: Step) {
       : ports[node.kind]
 }
 function branchColor(p: Link['port']) {
+  if (p === 'error') return '#ed5261'
   return p === 'next'
     ? 'var(--line)'
     : p === 'reject'
@@ -74,7 +75,7 @@ function branchColor(p: Link['port']) {
         : '#35be9a'
 }
 function Card({ data: { step: n, menu, vertical, hint, active, done } }: NodeProps<CanvasNode>) {
-  const { t, rtl, meta, lang, num } = useUI()
+  const { t, rtl, meta, lang, num, port } = useUI()
   const { title, Icon, color, spec } = meta(n.kind, n.kind === 'action' ? n.action : undefined)
   const updateHandles = useUpdateNodeInternals()
   useEffect(() => updateHandles(n.id), [n.id, n.kind, rtl, vertical, updateHandles])
@@ -201,6 +202,27 @@ function Card({ data: { step: n, menu, vertical, hint, active, done } }: NodePro
           )}
         </>
       )}
+      {([Position.Top, Position.Bottom] as const).map((side) => (
+        <Handle
+          key={'error:' + side}
+          id={'error:' + side}
+          type="source"
+          position={side}
+          title={port.error}
+          className="fm-extra-port"
+          style={{ left: '12%', background: branchColor('error') }}
+        />
+      ))}
+      <Handle
+        id="error"
+        type="source"
+        position={vertical ? Position.Bottom : rtl ? Position.Left : Position.Right}
+        title={port.error}
+        style={{
+          [vertical ? 'left' : 'top']: vertical ? '72%' : outputs.length === 1 ? '80%' : '50%',
+          background: branchColor('error'),
+        }}
+      />
       {([Position.Top, Position.Bottom] as const).flatMap((side) =>
         outputs.map((p, i) => (
           <Handle

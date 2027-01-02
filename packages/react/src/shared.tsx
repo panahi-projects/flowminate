@@ -103,6 +103,7 @@ export function makeUI(
     return { title: spec?.label[lang] ?? label, Icon: spec?.icon ?? icon, color: spec?.color ?? color, spec }
   }
   const port: Record<Link['port'], string> = {
+    error: t('هنگام خطا', 'On error'),
     next: t('ادامه', 'Next'),
     yes: t('بله', 'Yes'),
     no: t('خیر', 'No'),
@@ -131,8 +132,8 @@ export function makeUI(
       if (err.code === 'graph')
         return (
           t(
-            'هر خروجی باید یک مسیر به پایان داشته باشد. شروع تکراری، حلقه و گره جدا مجاز نیست.',
-            'Connect every output to an ending. Use one start, no cycles or isolated steps.',
+            'خروجی‌های عادی را به پایان وصل کنید. مسیر خطا اختیاری است. شروع تکراری، حلقه و گره جدا مجاز نیست.',
+            'Connect each regular output to an ending. Error paths are optional. Use one start and no cycles or isolated steps.',
           ) + key
         )
       if (err.code === 'amount')
