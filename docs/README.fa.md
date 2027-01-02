@@ -1,6 +1,6 @@
 # Flowminate Studio
 
-[English](../README.md) · [طرح اولیه](Flowminate-plan.fa.html)
+[English](../README.md) · [نقشهٔ راه و پیشنهادهای محصول](roadmap.fa.md) · [طرح اولیه](Flowminate-plan.fa.html)
 
 ![نمای بوم در حالت تاریک](images/studio-dark.png)
 

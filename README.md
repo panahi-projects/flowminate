@@ -2,7 +2,7 @@
 
 ![A lead qualification workflow in Flowminate Studio’s dark theme, branching into sales review or Telegram follow-up](docs/images/studio-dark.png)
 
-[فارسی](docs/README.fa.md) · [Design plan in Persian](docs/Flowminate-plan.fa.html) · [CI](https://github.com/panahi-projects/flowminate/actions/workflows/ci.yml)
+[فارسی](docs/README.fa.md) · [Product roadmap in Persian](docs/roadmap.fa.md) · [Design plan in Persian](docs/Flowminate-plan.fa.html) · [CI](https://github.com/panahi-projects/flowminate/actions/workflows/ci.yml)
 
 Flowminate is an embeddable workflow designer and execution engine. Build forms and approval paths on a React Flow canvas, edit the same definition as JSON, and run published versions through NestJS and PostgreSQL.
 
